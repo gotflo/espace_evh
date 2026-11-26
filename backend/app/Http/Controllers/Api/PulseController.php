@@ -93,6 +93,7 @@ class PulseController extends Controller
         // Retours du pasteur sur ses devoirs : sa page « Mon devoir » se met a jour d'elle-meme.
         'assignment_comments' => 'member_id',
         'assignment_response_likes' => 'member_id',
+        'assignment_response_reads' => 'member_id',
         'evaluations' => 'user_id',
         'attendances' => 'member_user_id',
         'event_participations' => 'user_id',

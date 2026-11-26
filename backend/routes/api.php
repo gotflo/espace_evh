@@ -500,6 +500,7 @@ Route::middleware(['auth:sanctum', 'throttle:300,1', EnsureNotBlocked::class, Tr
         Route::delete('/assignments/{assignment}', [AssignmentController::class, 'destroy'])->whereNumber('assignment')->middleware('permission:assignments.delete');
         // « J'aime » et commentaires du pasteur sur les reponses des membres (vus du membre et du pasteur seulement).
         Route::middleware(['permission:assignments.feedback', 'module:assignments'])->group(function () {
+            Route::post('/assignment-responses/read', [AssignmentFeedbackController::class, 'read'])->middleware('throttle:video-progress');
             Route::put('/assignment-responses/{response}/like', [AssignmentFeedbackController::class, 'like'])->whereNumber('response')->middleware('throttle:chat-react');
             Route::post('/assignment-responses/{response}/comments', [AssignmentFeedbackController::class, 'store'])->whereNumber('response')->middleware('throttle:publish');
             Route::put('/assignment-comments/{comment}', [AssignmentFeedbackController::class, 'update'])->whereNumber('comment')->middleware('throttle:publish');

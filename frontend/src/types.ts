@@ -1155,6 +1155,14 @@ export interface MyAssignmentsData { assignments: Assignment[]; pending: number;
 export interface AssignmentComment { id: number; author: string; photo_url: string | null; mine: boolean; body: string; body_doc: RichDoc | null; edited: boolean; at: string | null }
 /** Retours sur une reponse : « j'aime » (le pasteur qui regarde aime-t-il ?) et commentaires. */
 export interface AssignmentFeedbackData {
+  /** Le pasteur qui regarde a deja lu cette version de la reponse. */
+  read?: boolean
+  /** Lue par lui, puis modifiee par le membre. */
+  changed_since_read?: boolean
+  /** Lue a l'instant (garde l'etiquette « Nouveau » jusqu'a la prochaine ouverture). */
+  seenNow?: boolean
+  /** Qui a lu la version actuelle (le membre voit « Lu par ... »). */
+  seen?: { name: string; photo_url: string | null; is_me: boolean; at: string }[]
   liked?: boolean
   likes: { name: string; photo_url: string | null; is_me: boolean }[]
   comments: AssignmentComment[]

@@ -202,11 +202,20 @@ export function PastorFeedback({ responseId, memberFirstName, feedback, onChange
   )
 }
 
-/** Cote membre : qui a aime sa reponse et les commentaires du pasteur (lecture seule). */
+const EYE = 'M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z'
+
+/** Cote membre : lu par le pasteur, qui a aime sa reponse, et les commentaires du pasteur (lecture seule). */
 export function MemberFeedback({ feedback }: { feedback: AssignmentFeedbackData | undefined }) {
-  if (!feedback || (!feedback.likes.length && !feedback.comments.length)) return null
+  const seen = feedback?.seen ?? []
+  if (!feedback || (!seen.length && !feedback.likes.length && !feedback.comments.length)) return null
   return (
     <section className="fb fb-member" aria-label="Retour du pasteur">
+      {seen.length > 0 && (
+        <p className="fb-seen">
+          <Icon path={EYE} size={16} />
+          <span>Lu par <strong>{seen.map((s) => s.name).join(', ')}</strong> · <When iso={seen[seen.length - 1].at} /></span>
+        </p>
+      )}
       {feedback.likes.length > 0 && (
         <p className="fb-liked">
           <span className="fb-liked-heart"><Heart filled size={18} /></span>

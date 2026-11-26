@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\AssignmentComment;
 use App\Models\AssignmentResponse;
 use App\Models\AssignmentResponseLike;
+use App\Models\AssignmentResponseRead;
 use App\Models\User;
 use App\Support\Audit;
 use App\Support\RichText;
@@ -57,6 +58,7 @@ class AssignmentFeedback
     public static function like(User $pastor, AssignmentResponse $response, bool $liked): void
     {
         self::ensure($pastor, $response);
+        self::markRead($pastor, collect([$response]));
         if (! $liked) {
             AssignmentResponseLike::where('response_id', $response->id)->where('user_id', $pastor->id)->delete();
             // L'avis « X aime votre devoir » encore non lu disparait : il ne serait plus vrai.
@@ -78,6 +80,7 @@ class AssignmentFeedback
     public static function comment(User $pastor, AssignmentResponse $response, mixed $doc, ?string $text): AssignmentComment
     {
         self::ensure($pastor, $response);
+        self::markRead($pastor, collect([$response]));
         [$doc, $text] = self::body($doc, $text);
         $comment = AssignmentComment::create([
             'response_id' => $response->id, 'member_id' => $response->user_id, 'author_id' => $pastor->id,
@@ -170,10 +173,26 @@ class AssignmentFeedback
             ->orderBy('id')->get()->groupBy('response_id');
         $comments = AssignmentComment::whereIn('response_id', $ids)->with('author.profile:id,user_id,first_name,last_name,photo_path')
             ->orderBy('id')->get()->groupBy('response_id');
+        $reads = AssignmentResponseRead::whereIn('response_id', $ids)->with('user.profile:id,user_id,first_name,last_name,photo_path')
+            ->orderBy('read_at')->get()->groupBy('response_id');
+        $submitted = $responses->keyBy('id');
         $out = [];
         foreach ($ids as $id) {
             $own = $likes->get($id, collect());
+            // Une lecture ne vaut que pour la version lue : une reponse modifiee depuis redevient « a lire ».
+            $since = $submitted[$id]->submitted_at ?? null;
+            $current = $reads->get($id, collect())->filter(fn (AssignmentResponseRead $r) => ! $since || $r->read_at->gte($since));
+            $mine = $reads->get($id, collect())->firstWhere('user_id', $viewer->id);
             $out[$id] = [
+                'read' => $current->contains('user_id', $viewer->id),
+                // Lu par le pasteur, puis modifie par le membre : le pasteur le voit signale.
+                'changed_since_read' => $mine !== null && ! $current->contains('user_id', $viewer->id),
+                'seen' => $current->map(fn (AssignmentResponseRead $r) => [
+                    'name' => self::nameOf($r->user),
+                    'photo_url' => $r->user?->profile?->photo_url,
+                    'is_me' => (int) $r->user_id === (int) $viewer->id,
+                    'at' => $r->read_at->toIso8601String(),
+                ])->values()->all(),
                 'liked' => $own->contains('user_id', $viewer->id),
                 'likes' => $own->map(fn (AssignmentResponseLike $l) => [
                     'name' => self::nameOf($l->user),
@@ -185,6 +204,29 @@ class AssignmentFeedback
         }
 
         return $out;
+    }
+
+    /**
+     * Le pasteur a vu ces reponses (affichees a l'ecran, aimees ou commentees) : le membre voit « Lu par ... ».
+     * Seules les reponses sur lesquelles il peut agir comptent ; les autres sont ignorees sans erreur.
+     *
+     * @param  Collection<int, AssignmentResponse>  $responses
+     * @return array<int> reponses marquees
+     */
+    public static function markRead(User $viewer, Collection $responses): array
+    {
+        $now = now();
+        $done = [];
+        foreach ($responses as $response) {
+            if (! self::canAct($viewer, $response) || ! $response->assignment || $response->assignment->trashed()) {
+                continue;
+            }
+            AssignmentResponseRead::updateOrCreate(['response_id' => $response->id, 'user_id' => $viewer->id],
+                ['member_id' => $response->user_id, 'read_at' => $now]);
+            $done[] = (int) $response->id;
+        }
+
+        return $done;
     }
 
     /** @return array<string, mixed> */

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\AssignmentResponse;
 use App\Services\AssignmentFeedback;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -22,6 +23,17 @@ class AssignmentFeedbackController extends Controller
         AssignmentFeedback::like($user, $item, (bool) $data['liked']);
 
         return response()->json(['feedback' => AssignmentFeedback::forResponses(collect([$item]), $user)[$item->id]]);
+    }
+
+    /**
+     * Reponses affichees a l'ecran du pasteur : marquees « lues » (le membre voit « Lu par ... »). Envoye par lots.
+     */
+    public function read(Request $request): JsonResponse
+    {
+        $data = $request->validate(['ids' => ['required', 'array', 'min:1', 'max:200'], 'ids.*' => ['integer', 'min:1', 'distinct']]);
+        $responses = AssignmentResponse::with(['user.profile', 'assignment'])->whereIn('id', $data['ids'])->get();
+
+        return response()->json(['read' => AssignmentFeedback::markRead($request->user(), $responses)]);
     }
 
     public function store(Request $request, string $response): JsonResponse

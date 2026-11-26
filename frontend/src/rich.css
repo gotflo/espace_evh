@@ -49,6 +49,8 @@
 .rich-input hr, .rich-text hr { border: 0; border-top: 1px solid var(--border-subtle); margin: 0.7rem 0; }
 .rich-input mark, .rich-text .rich-mark { border-radius: 3px; padding: 0 2px; color: inherit; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 .rich-text { font-size: 0.94rem; line-height: 1.5; overflow-wrap: anywhere; word-break: break-word; }
+/* Espaces gardes exactement comme dans l'editeur (qui les garde aussi) : ce qui est ecrit est ce qui est lu. */
+.rich-text p, .rich-text h4, .rich-text h5 { white-space: pre-wrap; }
 .rich-text > :last-child { margin-bottom: 0; }
 .rich-text a { color: #0b6b9a; text-decoration: underline; }
 

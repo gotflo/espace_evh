@@ -165,7 +165,7 @@ class MyAssignmentController extends Controller
             'actions' => $r->actions,
             'actions_doc' => $r->actions_doc,
             'submitted_at' => $r->submitted_at?->toIso8601String(),
-            'feedback' => ['likes' => $feedback['likes'] ?? [], 'comments' => $feedback['comments'] ?? []],
+            'feedback' => ['likes' => $feedback['likes'] ?? [], 'comments' => $feedback['comments'] ?? [], 'seen' => $feedback['seen'] ?? []],
         ];
     }
 }

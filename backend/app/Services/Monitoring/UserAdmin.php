@@ -36,6 +36,7 @@ class UserAdmin
         ['monthly_resolutions', 'user_id', 'Résolutions du mois (RM)'],
         ['assignment_responses', 'user_id', 'Devoirs faits (résumés, résolutions)'],
         ['assignment_comments', 'member_id', 'Commentaires du pasteur sur ses devoirs'],
+        ['assignment_response_reads', 'user_id', 'Lectures des devoirs des membres'],
         ['assignment_response_likes', 'user_id', '« J’aime » donnés sur les devoirs des membres'],
         ['assignment_views', 'user_id', 'Suivi de lecture des devoirs'],
         ['resource_views', 'user_id', 'Suivi de lecture des ressources (RM)'],

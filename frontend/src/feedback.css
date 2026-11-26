@@ -33,6 +33,26 @@
 .fb-burst svg { color: #e0245e; }
 @keyframes fb-burst { 0% { opacity: 0; transform: scale(0.3); } 15% { opacity: 1; transform: scale(1.15); } 30% { transform: scale(0.95); } 45% { transform: scale(1); } 80% { opacity: 1; } 100% { opacity: 0; transform: scale(1.1); } }
 
+/* Lu par le pasteur (cote membre) */
+.fb-seen { display: flex; align-items: center; gap: 0.4rem; margin: 0; font-size: 0.82rem; color: var(--text-muted); }
+.fb-seen svg { flex-shrink: 0; color: #1a8fd1; }
+.fb-seen strong { color: var(--text); font-weight: 600; overflow-wrap: anywhere; }
+
+/* Fil du pasteur : a lire, filtres */
+.gr-feed-tabs button { display: inline-flex; align-items: center; justify-content: center; gap: 0.35rem; }
+.gr-feed-tabs .nav-badge { margin: 0; }
+.gr-feed-filters { display: flex; flex-direction: column; gap: 0.5rem; margin: 0.7rem 0 0.2rem; }
+.gr-feed-search { max-width: 100%; }
+.gr-feed-chips { display: flex; gap: 0.35rem; overflow-x: auto; padding-bottom: 2px; scrollbar-width: thin; }
+.chip-btn { flex-shrink: 0; display: inline-flex; align-items: center; gap: 0.3rem; border: 1px solid var(--border-subtle); background: var(--card-bg); color: var(--text-muted);
+  border-radius: 999px; padding: 0.35rem 0.8rem; font: inherit; font-size: 0.84rem; cursor: pointer; white-space: nowrap; }
+.chip-btn small { font-size: 0.72rem; color: var(--text-soft); }
+.chip-btn.on { background: #0d5f57; border-color: #0d5f57; color: #fff; }
+.chip-btn.on small { color: rgba(255, 255, 255, 0.8); }
+.gr-feed-empty { text-align: center; padding: 1.5rem 0; }
+.ds-post.is-unread { border-color: rgba(13, 95, 87, 0.45); box-shadow: 0 0 0 1px rgba(13, 95, 87, 0.15), 0 1px 2px rgba(16, 40, 36, 0.04); }
+.gr-pill.gr-new { background: #e0f2ee; color: #0d5f57; font-weight: 700; }
+
 /* Cote membre */
 .fb-member { padding-top: 0.6rem; border-top: 1px solid var(--border-subtle); }
 .fb-liked { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; font-size: 0.88rem; color: var(--text-muted); }

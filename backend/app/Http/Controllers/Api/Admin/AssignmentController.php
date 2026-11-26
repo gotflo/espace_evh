@@ -14,11 +14,13 @@ use App\Services\MemberMessages;
 use App\Services\Notifier;
 use App\Support\Audience;
 use App\Support\Audit;
+use App\Support\Like;
 use App\Support\PlatformManager;
 use App\Support\YouTube;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
@@ -175,14 +177,46 @@ class AssignmentController extends Controller
         $data = $request->validate([
             'view' => ['nullable', 'in:done,missing'],
             'page' => ['nullable', 'integer', 'min:1'],
+            // Fil du pasteur : « a lire » seulement, une tribu, un nom ; suite du fil apres la derniere reponse affichee.
+            'filter' => ['nullable', 'in:all,unread'],
+            'tribe' => ['nullable', 'integer', 'min:1'],
+            'q' => ['nullable', 'string', 'max:60'],
+            'cursor' => ['nullable', 'string', 'regex:/^\d{10}\|\d+$/'],
         ]);
         $page = (int) ($data['page'] ?? 1);
         $view = $data['view'] ?? null;
+        $viewer = $request->user();
+        // « J'aime », commentaires et lectures : seulement pour ceux qui ont le droit de les donner (pas le patriarche ni l'AP).
+        $canFeedback = AssignmentFeedback::enabledFor($viewer) && ! $assignment->trashed();
         // L'auteur ne fait pas son propre devoir : ni dans les resumes, ni dans « Pas encore ».
-        $scope = $this->scopedMembers($request->user())
+        $all = $this->scopedMembers($viewer)
             ->when($assignment->created_by, fn ($q) => $q->where('user_id', '!=', $assignment->created_by));
         $answered = AssignmentResponse::where('assignment_id', $assignment->id)->select('user_id');
-        $responsesTotal = (clone $scope)->whereIn('user_id', $answered)->count();
+        // Tribus de son perimetre ayant au moins un membre : de quoi filtrer sans melange.
+        $tribes = (clone $all)->whereNotNull('tribe_id')->join('tribes', 'tribes.id', '=', 'profiles.tribe_id')
+            ->groupBy('tribes.id', 'tribes.name')->orderBy('tribes.name')
+            ->selectRaw('tribes.id as id, tribes.name as name, count(*) as members')
+            ->selectRaw('sum(case when profiles.user_id in ('.$answered->toSql().') then 1 else 0 end) as responses', $answered->getBindings())
+            ->toBase()->get()->map(fn ($t) => ['id' => (int) $t->id, 'name' => $t->name, 'members' => (int) $t->members, 'responses' => (int) $t->responses]);
+        $search = trim((string) ($data['q'] ?? ''));
+        $scope = (clone $all)
+            ->when(isset($data['tribe']), fn ($q) => $q->where('tribe_id', (int) $data['tribe']))
+            ->when($search !== '', fn ($q) => $q->where(function ($w) use ($search) {
+                foreach (preg_split('/\s+/u', $search) as $word) {
+                    $w->where(function ($x) use ($word) {
+                        Like::contains($x, 'profiles.first_name', $word);
+                        Like::contains($x, 'profiles.last_name', $word, 'or');
+                    });
+                }
+            }));
+        // Reponses que ce pasteur n'a pas encore lues (ou modifiees depuis sa lecture).
+        $unread = fn ($q) => $q->whereNotExists(fn ($r) => $r->from('assignment_response_reads as rr')
+            ->whereColumn('rr.response_id', 'assignment_responses.id')->where('rr.user_id', $viewer->id)
+            ->whereColumn('rr.read_at', '>=', 'assignment_responses.submitted_at'));
+        $unreadTotal = $canFeedback ? AssignmentResponse::where('assignment_id', $assignment->id)
+            ->whereIn('user_id', (clone $scope)->select('user_id'))->tap($unread)->count() : 0;
+        $onlyUnread = $canFeedback && ($data['filter'] ?? 'all') === 'unread';
+        $responsesTotal = $onlyUnread ? $unreadTotal : (clone $scope)->whereIn('user_id', $answered)->count();
         $missingTotal = (clone $scope)->whereNotIn('user_id', $answered)->count();
         // « Pas encore » en un coup d'oeil : lecture terminee (resume a ecrire), commencee, pas commencee.
         $missingViews = AssignmentView::where('assignment_id', $assignment->id)
@@ -191,10 +225,16 @@ class AssignmentController extends Controller
         $started = $assignment->isTrackable() ? (clone $missingViews)->whereNull('completed_at')->where('watched_seconds', '>', 0)->count() : 0;
 
         $columns = ['user_id', 'first_name', 'last_name', 'tribe_id', 'photo_path'];
-        // Resumes : les plus recents d'abord.
+        // Resumes : les plus recents d'abord. La suite part de la derniere reponse affichee (et non d'un numero de page) :
+        // les reponses lues entre-temps sortent du filtre « a lire » sans faire sauter les suivantes.
+        $cursor = isset($data['cursor']) ? explode('|', $data['cursor']) : null;
         $answers = $view === 'missing' ? collect() : AssignmentResponse::where('assignment_id', $assignment->id)
-            ->whereIn('user_id', (clone $scope)->select('user_id'))->orderByDesc('submitted_at')->orderBy('id')
-            ->forPage($page, self::PER_PAGE)->get();
+            ->whereIn('user_id', (clone $scope)->select('user_id'))
+            ->when($onlyUnread, $unread)
+            ->when($cursor, fn ($q) => $q->where(fn ($w) => $w->where('submitted_at', '<', Carbon::createFromTimestamp((int) $cursor[0]))
+                ->orWhere(fn ($x) => $x->where('submitted_at', Carbon::createFromTimestamp((int) $cursor[0]))->where('id', '>', (int) $cursor[1]))))
+            ->orderByDesc('submitted_at')->orderBy('id')
+            ->when(! $cursor, fn ($q) => $q->forPage($page, self::PER_PAGE), fn ($q) => $q->limit(self::PER_PAGE))->get();
         $answering = $answers->isEmpty() ? collect() : (clone $scope)->with('tribe:id,name')->whereIn('user_id', $answers->pluck('user_id'))->get($columns)->keyBy('user_id');
         $waiting = $view === 'done' ? collect() : (clone $scope)->with('tribe:id,name')->whereNotIn('user_id', $answered)
             ->orderBy('last_name')->orderBy('first_name')->orderBy('id')->forPage($page, self::PER_PAGE)->get($columns);
@@ -205,9 +245,6 @@ class AssignmentController extends Controller
             + AssignmentProgress::tracking($assignment, $views->get($p->user_id))
             + ['status' => AssignmentProgress::status($assignment, $views->get($p->user_id), $response)];
 
-        // « J'aime » et commentaires : seulement pour ceux qui ont le droit de les donner (pas le patriarche ni l'AP).
-        $viewer = $request->user();
-        $canFeedback = AssignmentFeedback::enabledFor($viewer) && ! $assignment->trashed();
         $feedback = $canFeedback ? AssignmentFeedback::forResponses($answers->where('user_id', '!=', $viewer->id)->values(), $viewer) : [];
 
         return response()->json([
@@ -224,6 +261,10 @@ class AssignmentController extends Controller
             ])->values(),
             'missing' => $waiting->map(fn (Profile $p) => $base($p, null))->values(),
             'responses_total' => $responsesTotal,
+            'unread_total' => $unreadTotal,
+            'tribes' => $tribes->count() > 1 ? $tribes->values() : [],
+            'next_cursor' => $answers->count() === self::PER_PAGE && $answers->last()?->submitted_at
+                ? $answers->last()->submitted_at->getTimestamp().'|'.$answers->last()->id : null,
             'missing_total' => $missingTotal,
             'missing_breakdown' => ['media_done' => $mediaDone, 'started' => $started, 'not_started' => max(0, $missingTotal - $mediaDone - $started)],
             'page' => $page,

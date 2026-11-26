@@ -19,7 +19,9 @@ class RefreshPulse
 {
     private const IGNORED = ['api/me/*/progress', 'api/me/*/*/progress', 'api/me/notifications*', 'api/me/push*', 'api/push/*', 'api/monitor/*', 'api/auth/*', 'api/me/pulse', 'api/me/announcements/read',
         // Chat : il a sa propre mise a jour en direct, un message ne recharge pas les ecrans de toute l'eglise.
-        'api/me/chat*'];
+        'api/me/chat*',
+        // « Lu par le pasteur » : seule la page du membre concerne se met a jour (pouls personnel).
+        'api/admin/assignment-responses/read'];
 
     public function handle(Request $request, Closure $next): Response
     {

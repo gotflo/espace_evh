@@ -119,7 +119,7 @@ class AssignmentFeedbackTest extends TestCase
         // Le membre retrouve son texte enrichi et son texte brut.
         $mine = $this->getJson('/api/me/assignments')->assertOk()->json('assignments.0.response');
         $this->assertSame($doc, $mine['summary_doc']);
-        $this->assertSame(['likes' => [], 'comments' => []], $mine['feedback']);
+        $this->assertSame(['likes' => [], 'comments' => [], 'seen' => []], $mine['feedback']);
     }
 
     public function test_what_does_not_fit_is_refused_and_old_plain_text_still_works(): void
@@ -337,6 +337,82 @@ class AssignmentFeedbackTest extends TestCase
         // Compte du membre supprime : sa reponse et tout ce qui la concerne partent.
         UserAdmin::delete($this->marie->fresh(), 'test');
         $this->assertSame([0, 0], [AssignmentComment::count(), AssignmentResponseLike::count()]);
+    }
+
+    // ------------------------------------------------------------------ « Lu par le pasteur » et fil des reponses
+
+    public function test_the_member_sees_that_the_pastor_read_her_answer_until_she_changes_it(): void
+    {
+        $response = $this->answer($this->marie);
+        $this->as($this->marie);
+        $this->assertSame([], $this->getJson('/api/me/assignments')->json('assignments.0.response.feedback.seen'));
+
+        // Le pasteur affiche la reponse : elle est lue (le lot ignore sans erreur ce qu'il ne peut pas lire).
+        $other = $this->answer($this->paul);
+        $this->as($this->pastor);
+        $this->postJson('/api/admin/assignment-responses/read', ['ids' => [$response->id, 999999]])->assertOk()->assertJsonPath('read', [$response->id]);
+        $this->as($this->marie);
+        $seen = $this->getJson('/api/me/assignments')->assertOk()->json('assignments.0.response.feedback.seen');
+        $this->assertSame(['Florent Pasteur', false], [$seen[0]['name'], $seen[0]['is_me']]);
+        $this->assertSame(0, UserNotification::count(), 'lire ne previent personne');
+
+        // Le patriarche lit aussi la reponse, mais sa lecture ne compte pas (choix du 18/11) et ne laisse aucune trace.
+        $this->as($this->patriarch);
+        $this->postJson('/api/admin/assignment-responses/read', ['ids' => [$response->id]])->assertForbidden();
+        $this->as($this->pastor);
+        $this->postJson('/api/admin/assignment-responses/read', ['ids' => []])->assertStatus(422);
+        $this->postJson('/api/admin/assignment-responses/read', ['ids' => range(1, 201)])->assertStatus(422);
+
+        // Le membre modifie sa reponse : plus « lu », et le pasteur la voit « modifiee depuis votre lecture ».
+        $this->travel(5)->minutes();
+        $this->as($this->marie);
+        $this->putJson("/api/me/assignments/{$this->devoir->id}/response", ['summary' => 'Un résumé corrigé, assez long', 'actions' => 'Prier'])->assertOk()
+            ->assertJsonPath('response.feedback.seen', []);
+        $this->as($this->pastor);
+        $res = $this->getJson("/api/admin/assignments/{$this->devoir->id}/responses")->assertOk();
+        $row = collect($res->json('responses'))->firstWhere('id', $response->id);
+        $this->assertSame([false, true], [$row['feedback']['read'], $row['feedback']['changed_since_read']]);
+        $this->assertSame(2, $res->json('unread_total'));
+        // Aimer ou commenter vaut lecture.
+        $this->putJson("/api/admin/assignment-responses/{$other->id}/like", ['liked' => true])->assertOk()->assertJsonPath('feedback.read', true);
+        $this->assertSame(1, $this->getJson("/api/admin/assignments/{$this->devoir->id}/responses")->json('unread_total'));
+    }
+
+    public function test_the_feed_filters_unread_by_tribe_and_by_name_without_skipping_anyone(): void
+    {
+        foreach (range(1, 5) as $i) {
+            $this->travel(1)->minutes();
+            $this->answer($this->person("Juda{$i}", 'Membre', $this->juda));
+        }
+        $this->travel(1)->minutes();
+        $this->answer($this->paul);
+        $url = "/api/admin/assignments/{$this->devoir->id}/responses";
+
+        $this->as($this->pastor);
+        $all = $this->getJson($url)->assertOk();
+        $this->assertSame([6, 6], [$all->json('responses_total'), $all->json('unread_total')]);
+        $this->assertSame(['Juda', 'Lévi'], array_column($all->json('tribes'), 'name'));
+        $this->assertSame([5, 1], array_column($all->json('tribes'), 'responses'), 'reponses par tribu');
+        // Par tribu, par nom (mot partiel, plusieurs mots), « a lire ».
+        $this->assertSame(['Paul Lévite'], array_column($this->getJson($url.'?tribe='.$this->levi->id)->json('responses'), 'name'));
+        $this->assertSame(['Juda3 Membre'], array_column($this->getJson($url.'?q=juda3')->json('responses'), 'name'));
+        $this->assertSame(['Juda3 Membre'], array_column($this->getJson($url.'?q='.urlencode('Membre Juda3'))->json('responses'), 'name'));
+        $this->assertSame([], $this->getJson($url.'?q='.urlencode('%'))->json('responses'), 'le % est cherche tel quel');
+        $this->getJson($url.'?cursor=abc')->assertStatus(422);
+
+        // Lire la premiere reponse puis demander la suite du fil « a lire » a partir d'elle : personne n'est saute.
+        $first = $this->getJson($url.'?filter=unread')->json('responses');
+        $this->postJson('/api/admin/assignment-responses/read', ['ids' => [$first[0]['id'], $first[1]['id']]])->assertOk();
+        $cursor = strtotime($first[1]['submitted_at']).'|'.$first[1]['id'];
+        $next = array_column($this->getJson($url.'?filter=unread&cursor='.urlencode($cursor))->json('responses'), 'id');
+        $this->assertSame(array_column(array_slice($first, 2), 'id'), $next);
+        $this->assertSame(4, $this->getJson($url.'?filter=unread')->json('unread_total'));
+
+        // Patriarche de Juda : sa tribu seulement, pas de filtre « a lire » ni de compteur (il n'a pas le droit des retours).
+        $this->as($this->patriarch);
+        $mine = $this->getJson($url.'?filter=unread')->assertOk();
+        $this->assertSame([5, 0, []], [$mine->json('responses_total'), $mine->json('unread_total'), $mine->json('tribes')]);
+        $this->assertSame([], $this->getJson($url.'?tribe='.$this->levi->id)->json('responses'), 'une autre tribu par l’adresse : rien');
     }
 
     // ------------------------------------------------------------------ Outils

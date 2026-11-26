@@ -96,7 +96,14 @@ export function MemberGrowth({ userId, memberName }: { userId: string; memberNam
           </div>
           {ds.responses.length === 0 && <p className="helper">Aucun devoir fait pour le moment.</p>}
           {ds.responses.map((r) => (
-            <details key={r.id} className="fiss-admin-item">
+            <details key={r.id} className="fiss-admin-item" onToggle={(e) => {
+              // Ouvrir un devoir pour le lire : « Lu par le pasteur » pour le membre (si l'on a le droit des retours).
+              if ((e.currentTarget as HTMLDetailsElement).open && ds.can_feedback && r.feedback && !r.feedback.read) {
+                api<{ read: number[] }>('/admin/assignment-responses/read', { method: 'POST', body: { ids: [r.id] }, toast: false })
+                  .then((x) => { if (x.read.includes(r.id)) setDs((d) => d && { ...d, responses: d.responses.map((y) => (y.id === r.id && y.feedback ? { ...y, feedback: { ...y.feedback, read: true } } : y)) }) })
+                  .catch(() => {})
+              }
+            }}>
               <summary>
                 <span className="fiss-hist-period">{r.title ?? 'Devoir'}{r.withdrawn ? ' (retiré)' : ''}</span>
                 <span className="fiss-hist-scores">

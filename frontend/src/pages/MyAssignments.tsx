@@ -183,7 +183,8 @@ export default function MyAssignments() {
       .catch((err) => setLoadError(err instanceof ApiError ? err.firstMessage : 'Erreur.'))
   }, [])
   useEffect(() => { load() }, [load])
-  usePulse('assignments', load)
+  // Devoir publie ou modifie, et retours du pasteur sur ses reponses (lu, j'aime, commentaire) : la page suit.
+  usePulse(['assignments', 'mine'], load)
 
   const wanted = Number(params.get('d'))
   const current = data?.assignments.find((a) => a.id === wanted) ?? data?.assignments.find((a) => !a.done) ?? data?.assignments[0]

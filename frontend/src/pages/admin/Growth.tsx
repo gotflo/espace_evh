@@ -148,6 +148,9 @@ interface Tracked { percent: number | null; media_completed: boolean; seek_count
 interface ResponsesData {
   assignment: Assignment & { trackable: boolean }
   can_feedback?: boolean
+  unread_total?: number
+  tribes?: { id: number; name: string; members: number; responses: number }[]
+  next_cursor?: string | null
   responses: ({
     id: number; user_id: number; name: string; tribe: string | null; photo_url: string | null
     summary: string; summary_doc?: RichDoc | null; actions: string; actions_doc?: RichDoc | null; submitted_at: string | null
@@ -178,16 +181,34 @@ function TrackLine({ t, audio }: { t: Tracked; audio: boolean }) {
  * Reponse d'un membre facon publication : en-tete (passe en enfant), resume et resolutions en texte enrichi, puis
  * pour le pasteur qui a le droit : double appui pour aimer, coeur, commentaires.
  */
-function ResponsePost({ r, canFeedback, onFeedback, children }: {
+function ResponsePost({ r, canFeedback, onFeedback, onSeen, children }: {
   r: ResponsesData['responses'][number]
   canFeedback: boolean
   onFeedback: (id: number, f: AssignmentFeedbackData) => void
+  /** Reponse restee a l'ecran une seconde : lue par le pasteur. */
+  onSeen?: (id: number) => void
   children: ReactNode
 }) {
   const like = useRef<(() => void) | null>(null)
   const feedback = canFeedback ? r.feedback : null
+  const card = useRef<HTMLElement>(null)
+  const unread = !!feedback && !feedback.read
+  useEffect(() => {
+    const el = card.current
+    if (!el || !unread || !onSeen || typeof IntersectionObserver === 'undefined') return
+    let timer: number | undefined
+    const io = new IntersectionObserver(([entry]) => {
+      window.clearTimeout(timer)
+      // Lue = au moins la moitie de la carte (ou 300 px pour une longue reponse) a l'ecran pendant une seconde.
+      if (entry.isIntersecting && (entry.intersectionRatio >= 0.5 || entry.intersectionRect.height >= 300)) {
+        timer = window.setTimeout(() => { if (document.visibilityState === 'visible') onSeen(r.id) }, 1000)
+      }
+    }, { threshold: [0, 0.25, 0.5, 0.75, 1] })
+    io.observe(el)
+    return () => { window.clearTimeout(timer); io.disconnect() }
+  }, [unread, onSeen, r.id])
   return (
-    <article className="gr-response ds-post">
+    <article ref={card} className={`gr-response ds-post${unread ? ' is-unread' : ''}`}>
       {children}
       <LikeableBody enabled={!!feedback} liked={!!feedback?.liked} onLike={() => like.current?.()}>
         <div className="gr-block"><span>Résumé</span><RichText doc={r.summary_doc} text={r.summary} /></div>
@@ -203,21 +224,89 @@ function ResponsePost({ r, canFeedback, onFeedback, children }: {
 
 function Responses({ id, onClose }: { id: number; onClose: () => void }) {
   const [data, setData] = useState<ResponsesData | null>(null)
-  const [view, setView] = useState<'done' | 'missing'>('done')
-  const [pages, setPages] = useState({ done: 1, missing: 1 })
+  // Fil des resumes : tous, ou « a lire » (pasteur) ; une tribu ; un nom. « Pas encore » a part.
+  const [view, setView] = useState<'done' | 'unread' | 'missing'>('done')
+  const [tribe, setTribe] = useState<number | null>(null)
+  const [query, setQuery] = useState('')
+  const [search, setSearch] = useState('')
+  const [missingPage, setMissingPage] = useState(1)
   const [loadingMore, setLoadingMore] = useState(false)
-  useEffect(() => { api<ResponsesData>(`/admin/assignments/${id}/responses`).then(setData).catch(() => onClose()) }, [id, onClose])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [unread, setUnread] = useState(0)
+  const firstLoad = useRef(true)
+  const dataRef = useRef(data)
+  dataRef.current = data
 
-  // Page suivante de la liste affichee, ajoutee a la suite de ce qui est deja la.
+  // Recherche : 300 ms apres la derniere frappe.
+  useEffect(() => { const t = window.setTimeout(() => setSearch(query.trim()), 300); return () => window.clearTimeout(t) }, [query])
+
+  const params = useCallback((extra: Record<string, string> = {}) => {
+    const p = new URLSearchParams({ ...(view === 'missing' ? { view: 'missing' } : { view: 'done', filter: view === 'unread' ? 'unread' : 'all' }), ...extra })
+    if (tribe) p.set('tribe', String(tribe))
+    if (search) p.set('q', search)
+    return p.toString()
+  }, [view, tribe, search])
+
+  useEffect(() => {
+    let alive = true
+    setLoading(true); setError('')
+    api<ResponsesData>(`/admin/assignments/${id}/responses?${params()}`)
+      .then((r) => {
+        if (!alive) return
+        // Premiere ouverture par un pasteur qui a des resumes a lire : le fil s'ouvre sur « À lire ».
+        if (firstLoad.current && r.can_feedback && (r.unread_total ?? 0) > 0 && view === 'done') {
+          firstLoad.current = false
+          setView('unread')
+          return
+        }
+        firstLoad.current = false
+        setData(r); setUnread(r.unread_total ?? 0); setMissingPage(1)
+      })
+      .catch((err) => { if (alive) { if (!data) onClose(); else setError(err instanceof ApiError ? err.firstMessage : 'Erreur.') } })
+      .finally(() => { if (alive) setLoading(false) })
+    return () => { alive = false }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, params])
+
+  // Suite de la liste affichee, ajoutee a ce qui est deja la (resumes : a partir du dernier affiche).
   async function more() {
+    if (!data) return
     setLoadingMore(true)
     try {
-      const page = pages[view] + 1
-      const r = await api<ResponsesData>(`/admin/assignments/${id}/responses?view=${view}&page=${page}`)
-      setData((d) => d && (view === 'done' ? { ...d, responses: [...d.responses, ...r.responses] } : { ...d, missing: [...d.missing, ...r.missing] }))
-      setPages((p) => ({ ...p, [view]: page }))
+      if (view === 'missing') {
+        const page = missingPage + 1
+        const r = await api<ResponsesData>(`/admin/assignments/${id}/responses?${params({ page: String(page) })}`)
+        setData((d) => d && { ...d, missing: [...d.missing, ...r.missing] })
+        setMissingPage(page)
+      } else if (data.next_cursor) {
+        const r = await api<ResponsesData>(`/admin/assignments/${id}/responses?${params({ cursor: data.next_cursor })}`)
+        setData((d) => d && { ...d, responses: [...d.responses, ...r.responses.filter((x) => !d.responses.some((y) => y.id === x.id))], next_cursor: r.next_cursor })
+      }
     } catch { toast.error('Impossible d’afficher la suite. Vérifiez votre réseau puis réessayez.') } finally { setLoadingMore(false) }
   }
+
+  // Lu par le pasteur : les reponses restees a l'ecran plus d'une seconde sont envoyees par lots.
+  const readQueue = useRef(new Set<number>())
+  const readTimer = useRef<number | undefined>(undefined)
+  const markSeen = useCallback((responseId: number) => {
+    readQueue.current.add(responseId)
+    window.clearTimeout(readTimer.current)
+    readTimer.current = window.setTimeout(() => {
+      const ids = [...readQueue.current]
+      readQueue.current.clear()
+      if (!ids.length) return
+      api<{ read: number[] }>('/admin/assignment-responses/read', { method: 'POST', body: { ids }, toast: false })
+        .then((r) => {
+          const done = new Set(r.read)
+          const fresh = (dataRef.current?.responses ?? []).filter((x) => done.has(x.id) && x.feedback && !x.feedback.read).length
+          if (fresh) setUnread((n) => Math.max(0, n - fresh))
+          setData((d) => d && { ...d, responses: d.responses.map((x) => (done.has(x.id) && x.feedback ? { ...x, feedback: { ...x.feedback, read: true, seenNow: !x.feedback.read || x.feedback.seenNow } } : x)) })
+        })
+        .catch(() => { ids.forEach((x) => readQueue.current.add(x)) })
+    }, 800)
+  }, [])
+  useEffect(() => () => window.clearTimeout(readTimer.current), [])
 
   const audio = data?.assignment.media_type === 'audio'
   // « J'aime » ou commentaire : seule la reponse concernee change, le reste de la liste ne bouge pas.
@@ -234,19 +323,45 @@ function Responses({ id, onClose }: { id: number; onClose: () => void }) {
         </div>
         {!data ? <span className="spinner" /> : (
           <>
-            <div className="seg">
-              <button className={view === 'done' ? 'on' : ''} onClick={() => setView('done')}>Résumés ({data.responses_total})</button>
+            <div className="seg gr-feed-tabs">
+              <button className={view === 'done' ? 'on' : ''} onClick={() => setView('done')}>Résumés{view !== 'missing' && view === 'done' ? ` (${data.responses_total})` : ''}</button>
+              {data.can_feedback && (
+                <button className={view === 'unread' ? 'on' : ''} onClick={() => setView('unread')}>
+                  À lire{unread > 0 && <span className="nav-badge" aria-label={`${unread} à lire`}>{unread > 99 ? '99+' : unread}</span>}
+                </button>
+              )}
               <button className={view === 'missing' ? 'on' : ''} onClick={() => setView('missing')}>Pas encore ({data.missing_total})</button>
             </div>
-            {view === 'done' ? (
-              data.responses.length === 0 ? <p className="helper">Personne n'a encore répondu.</p> : data.responses.map((r) => (
-                <ResponsePost key={r.user_id} r={r} canFeedback={!!data.can_feedback} onFeedback={setFeedback}>
+            <div className="gr-feed-filters">
+              <input type="search" className="input gr-feed-search" value={query} maxLength={60} placeholder="Rechercher un membre"
+                aria-label="Rechercher un membre" onChange={(e) => setQuery(e.target.value)} />
+              {(data.tribes?.length ?? 0) > 1 && (
+                <div className="gr-feed-chips" role="group" aria-label="Tribu">
+                  <button type="button" className={`chip-btn${tribe === null ? ' on' : ''}`} aria-pressed={tribe === null} onClick={() => setTribe(null)}>Toutes</button>
+                  {data.tribes!.map((t) => (
+                    <button key={t.id} type="button" className={`chip-btn${tribe === t.id ? ' on' : ''}`} aria-pressed={tribe === t.id} onClick={() => setTribe(t.id)}>
+                      {t.name} <small>{t.responses}/{t.members}</small>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+            {error && <p className="alert alert-error" role="alert">{error}</p>}
+            {loading && <div className="center"><span className="spinner" /></div>}
+            {view !== 'missing' ? (
+              data.responses.length === 0
+                ? <p className="helper gr-feed-empty">{view === 'unread' ? 'Tout est lu. Merci !' : search || tribe ? 'Aucun résumé ne correspond.' : 'Personne n’a encore répondu.'}</p>
+                : data.responses.map((r) => (
+                <ResponsePost key={r.user_id} r={r} canFeedback={!!data.can_feedback} onFeedback={setFeedback} onSeen={markSeen}>
                   <div className="gr-response-head">
                     {r.photo_url ? <img className="mini-avatar" src={r.photo_url} alt="" /> : <span className="mini-avatar">{initial(r.name)}</span>}
                     <div className="gr-member-text">
                       <Link to={`/admin/membres/${r.user_id}`}>{r.name}</Link>
                       <small>{r.tribe ? `Tribu ${r.tribe} · ` : ''}{fmt(r.submitted_at)}</small>
                     </div>
+                    {data.can_feedback && r.feedback && (!r.feedback.read || r.feedback.seenNow) && (
+                      <span className="gr-pill gr-new">{r.feedback.changed_since_read ? 'Modifié' : 'Nouveau'}</span>
+                    )}
                     <span className={`gr-pill ${r.status === 'done' ? 'ok' : ''}`}>{r.status === 'done' ? 'Fait' : data.assignment.media_type === 'audio' ? 'Écoute à terminer' : 'Vidéo à terminer'}</span>
                   </div>
                   <TrackLine t={r} audio={data.assignment.media_type === 'audio'} />
@@ -283,7 +398,7 @@ function Responses({ id, onClose }: { id: number; onClose: () => void }) {
                 </ul>
               </>
             )}
-            {(view === 'done' ? data.responses.length < data.responses_total : data.missing.length < data.missing_total) && (
+            {(view !== 'missing' ? !!data.next_cursor : data.missing.length < data.missing_total) && (
               <div className="center mt"><button className="btn btn-ghost" disabled={loadingMore} onClick={() => void more()}>{loadingMore ? <span className="spinner" /> : 'Voir plus'}</button></div>
             )}
           </>
