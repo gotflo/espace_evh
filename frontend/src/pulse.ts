@@ -6,6 +6,7 @@ import { useEffect, useRef } from 'react'
 import { api, auth, markStale, onDataChanged } from './api/client'
 import { setUnread } from './notifications'
 import { setChatUnread } from './chat/chat'
+import { accountOpen } from './utils/accountOpen'
 
 export type PulseKey = 'announcements' | 'events' | 'exercises' | 'requests' | 'members' | 'validations' | 'fiss' | 'attendance' | 'leader_reports' | 'gem_reports' | 'resolutions' | 'assignments' | 'appointments' | 'services' | 'verses' | 'settings' | 'unread' | 'mine'
 
@@ -20,7 +21,8 @@ let timer: number | undefined
 const listeners = new Set<Listener>()
 
 export function pollNow(): Promise<void> {
-  if (!auth.get()) return Promise.resolve()
+  // Compte en attente de validation : le serveur refuserait (rien a suivre avant l'ouverture du compte).
+  if (!auth.get() || !accountOpen()) return Promise.resolve()
   if (inflight) return inflight
   lastPoll = Date.now()
   inflight = api<{ unread: number; chat?: number; versions: Versions }>('/me/pulse')

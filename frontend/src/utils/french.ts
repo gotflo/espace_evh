@@ -6,3 +6,9 @@ export const MARITAL_LABEL: Record<string, string> = {
   celibataire: 'Célibataire', marie: 'Marié(e)', fiance: 'Fiancé(e)',
   veuf: 'Veuf(ve)', divorce: 'Divorcé(e)', concubinage: 'En concubinage',
 }
+
+/** « aujourd'hui », « hier », « il y a 3 jours » (demandes a valider). */
+export function ago(iso: string): string {
+  const days = Math.floor((Date.now() - new Date(iso).getTime()) / 86400000)
+  return days <= 0 ? "aujourd'hui" : days === 1 ? 'hier' : `il y a ${days} jours`
+}

@@ -18,7 +18,7 @@ use Illuminate\Support\Collection;
 use Laravel\Sanctum\HasApiTokens;
 
 #[Fillable(['phone', 'phone_verified_at', 'activity_override', 'last_login_at'])]
-#[Hidden(['remember_token', 'calendar_token'])]
+#[Hidden(['remember_token', 'calendar_token', 'approval_held_at', 'approval_held_by'])]
 class User extends Authenticatable
 {
     use HasApiTokens, HasFactory, Notifiable;
@@ -62,6 +62,7 @@ class User extends Authenticatable
             'blocked_at' => 'datetime',
             'approval_requested_at' => 'datetime',
             'approval_decided_at' => 'datetime',
+            'approval_held_at' => 'datetime',
             'absence_notified_at' => 'datetime',
             'platform_manager_at' => 'datetime',
         ];

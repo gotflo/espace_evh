@@ -364,6 +364,8 @@ export function Conversation({ id, onBack, onChanged, onOpenDirect, targets, con
     const apply = () => {
       el.style.height = `${vv.height}px`
       el.style.top = `${vv.offsetTop}px`
+      // Clavier ouvert : la saisie se pose juste au-dessus (l'espace du bas sert seulement sans clavier).
+      el.classList.toggle('is-keyboard', window.innerHeight - vv.height > 120)
       if (stick.current && scroller.current) scroller.current.scrollTop = scroller.current.scrollHeight
     }
     apply()

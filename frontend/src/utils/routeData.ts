@@ -30,6 +30,7 @@ const ROUTE_DATA: Record<string, string[]> = {
   '/admin/rapports-mensuels': ['/admin/leader-reports'],
   '/admin/rendez-vous': ['/admin/appointments'],
   '/admin/validations': ['/admin/validations'],
+  '/admin/inscriptions-en-attente': ['/admin/memberships/on-hold'],
   '/admin/demandes': ['/admin/requests'],
   '/admin/annonces': ['/admin/announcements'],
   '/admin/evenements': ['/admin/events'],

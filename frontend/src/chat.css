@@ -177,5 +177,9 @@
   .chat-bubble { max-width: 84%; }
   .chat-sheet { width: 100%; border-bottom-left-radius: 0; border-bottom-right-radius: 0; padding-bottom: calc(0.8rem + env(safe-area-inset-bottom, 0px)); }
   .chat-sheet-overlay { padding: 0; }
-  .chat-jump { bottom: 4.6rem; }
+  .chat-jump { bottom: 5.4rem; }
+  /* Zone de saisie : de l'air sous le champ et le bouton d'envoi (jamais colles au bord ni a la barre de gestes). */
+  .chat-compose { padding: 0.6rem 0.6rem max(1rem, calc(0.55rem + env(safe-area-inset-bottom, 0px))); }
+  .chat-closed { padding-bottom: max(1.1rem, calc(0.75rem + env(safe-area-inset-bottom, 0px))); }
+  .chat-layer.is-keyboard .chat-compose { padding-bottom: 0.5rem; }
 }

@@ -290,6 +290,11 @@ a.appt-chip { color: #0d5f57; }
 .membership-details dd { margin: 0.1rem 0 0; font-size: 0.92rem; overflow-wrap: anywhere; }
 .membership-details a { color: inherit; }
 .membership-card.is-rejected { opacity: 0.92; border-style: dashed; }
+/* Petit telephone : Rejeter / En attente / Valider sur une seule ligne, a parts egales. */
+@media (max-width: 400px) {
+  .membership-card .decision-actions { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+  .membership-card .decision-actions .btn { padding-inline: 0.35rem; white-space: nowrap; }
+}
 
 /* Exercices (administration) : auteur, avancement, relance */
 .ex-filters .input { max-width: 420px; }

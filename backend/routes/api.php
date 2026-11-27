@@ -349,6 +349,8 @@ Route::middleware(['auth:sanctum', 'throttle:300,1', EnsureNotBlocked::class, Tr
         // Nouvelles inscriptions (pasteur : members.approve, verifie dans le service).
         Route::post('/validations/memberships/{member}', [ValidationController::class, 'decideMembership'])->whereNumber('member');
         Route::get('/membership-requests/{member}', [ValidationController::class, 'showMembership'])->whereNumber('member');
+        // Inscriptions mises en attente par le pasteur (a valider ou rejeter plus tard).
+        Route::get('/memberships/on-hold', [ValidationController::class, 'onHoldMemberships']);
 
         // Suppression d'un membre (PR) et demandes de suppression (patriarche, responsable de departement).
         Route::get('/members/{user}/deletion', [MemberDeletionController::class, 'show']);

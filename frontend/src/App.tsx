@@ -15,6 +15,7 @@ import { setUnread, getUnread } from './notifications'
 import { pollNow } from './pulse'
 import { rememberDestination } from './utils/afterLogin'
 import { applyPendingUpdate } from './utils/appUpdate'
+import { accountOpen } from './utils/accountOpen'
 
 // Chargement a la demande : chaque page arrive dans son propre paquet,
 // le demarrage de l'application est donc beaucoup plus rapide.
@@ -57,6 +58,7 @@ const Calendar = page(() => import('./pages/Calendar'), false, '/calendrier')
 const Services = page(() => import('./pages/Services'), false, '/servir')
 const Notifications = page(() => import('./pages/Notifications'), false, '/notifications')
 const Validations = page(() => import('./pages/admin/Validations'), true, '/admin/validations')
+const HeldMemberships = page(() => import('./pages/admin/HeldMemberships'), true, '/admin/inscriptions-en-attente')
 const MyExercisesPage = page(() => import('./pages/Exercises'), false, '/exercices')
 const ExerciseDetail = page(() => import('./pages/ExerciseDetail'), false, '/exercices/:id')
 const Reports = page(() => import('./pages/admin/Reports'), true, '/admin/rapports')
@@ -88,7 +90,8 @@ if (auth.get()) {
   loaders.find((l) => l.path && matchPath(l.path, here))?.load().catch(() => {})
   let managerDevice = false
   try { managerDevice = !!localStorage.getItem('evh_manager_device') } catch { /* stockage indisponible */ }
-  if (here === '/tableau-de-bord' && !managerDevice) prefetch(dashboardData())
+  // Compte en attente de validation : l'accueil n'est pas encore ouvert (lecture refusee).
+  if (here === '/tableau-de-bord' && !managerDevice && accountOpen()) prefetch(dashboardData())
 }
 
 function Loading() {
@@ -170,7 +173,7 @@ const MEMBER_PERMS = ['members.view_all', 'members.view_scope']
  * et ouvre la bonne page quand on clique sur une notification (message du service worker).
  */
 function PushBridge() {
-  const { isAuthenticated } = useAuth()
+  const { isAuthenticated, membership } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
 
@@ -180,12 +183,12 @@ function PushBridge() {
   // Lecture automatique : ouvrir la page visee par une notification la marque comme lue.
   useEffect(() => {
     // Le chat a ses propres pastilles (rien dans la cloche) : pas d'appel a chaque discussion ouverte.
-    if (!isAuthenticated || ['/', '/tableau-de-bord', '/connexion', '/profil'].includes(location.pathname) || location.pathname.startsWith('/chat')) return
+    if (!isAuthenticated || membership.status !== 'approved' || ['/', '/tableau-de-bord', '/connexion', '/profil'].includes(location.pathname) || location.pathname.startsWith('/chat')) return
     const url = location.pathname + location.search
     api<{ count: number }>('/me/notifications/read-url', { method: 'POST', body: { url }, toast: false })
       .then((r) => { if (r.count > 0) setUnread(Math.max(0, getUnread() - r.count)) })
       .catch(() => {})
-  }, [isAuthenticated, location.pathname, location.search])
+  }, [isAuthenticated, membership.status, location.pathname, location.search])
 
   useEffect(() => {
     if (isAuthenticated) syncPush()
@@ -303,6 +306,7 @@ export default function App() {
         <Route path="/admin/evenements" element={<RequireAuth requireComplete anyPermission={['events.manage']}><Events /></RequireAuth>} />
         <Route path="/admin/demandes" element={<RequireAuth requireComplete anyPermission={['requests.handle']}><Requests /></RequireAuth>} />
         <Route path="/admin/validations" element={<RequireAuth requireComplete anyPermission={['fiss.review', 'tribes.transfer', 'members.approve', 'departments.approve']}><Validations /></RequireAuth>} />
+        <Route path="/admin/inscriptions-en-attente" element={<RequireAuth requireComplete anyPermission={['members.approve']}><HeldMemberships /></RequireAuth>} />
         <Route path="/admin/rapports" element={<RequireAuth requireComplete anyPermission={['reports.view']}><Reports /></RequireAuth>} />
         {/* Patriarches et responsables de departement n'ont pas de permission commune : l'API decide. */}
         <Route path="/admin/rapports-mensuels" element={<RequireAuth module="leader_reports" requireComplete><LeaderReports /></RequireAuth>} />

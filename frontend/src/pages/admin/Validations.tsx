@@ -9,8 +9,9 @@ import { usePulse } from '../../pulse'
 import type { MembershipRequest, ServiceJoinRequest, ValidationFissItem, ValidationTribeItem, ValidationsData } from '../../types'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { Icon } from '../../components/Icon'
-import { de } from '../../utils/french'
+import { ago, de } from '../../utils/french'
 import { refreshValidationsCount } from '../../utils/validationsCount'
+import { MembershipCard } from '../../components/MembershipCard'
 
 interface BlockedPhone { id: number; phone: string; member_name: string | null; reason: string | null; created_at: string | null }
 
@@ -43,11 +44,6 @@ function BlockedPhones() {
 
 const SIDE_LABEL: Record<string, string> = { from: 'la tribu de départ', to: "la tribu d'arrivée", both: 'les deux tribus' }
 
-function ago(iso: string): string {
-  const days = Math.floor((Date.now() - new Date(iso).getTime()) / 86400000)
-  return days <= 0 ? "aujourd'hui" : days === 1 ? 'hier' : `il y a ${days} jours`
-}
-
 /** Decision avec commentaire (obligatoire pour un refus). */
 function DecisionBox({ onDecide, busy }: { onDecide: (approve: boolean, comment: string) => void; busy: boolean }) {
   const [refusing, setRefusing] = useState(false)
@@ -65,32 +61,6 @@ function DecisionBox({ onDecide, busy }: { onDecide: (approve: boolean, comment:
       <button className="btn btn-ghost small" disabled={busy} onClick={() => setRefusing(true)}>Refuser</button>
       <button className="btn btn-primary small" disabled={busy} onClick={() => onDecide(true, '')}>Approuver</button>
     </div>
-  )
-}
-
-/** Nouvelle inscription : profil complet, puis « Valider » ou « Rejeter » (un compte refuse peut etre valide). */
-function MembershipCard({ m, busy, leaving = false, onDecide }: { m: MembershipRequest; busy: boolean; leaving?: boolean; onDecide: (approve: boolean) => void }) {
-  const initials = `${m.first_name?.[0] ?? ''}${m.last_name?.[0] ?? ''}`.toUpperCase() || '?'
-  const rejected = m.status === 'rejected'
-  return (
-    <article className={`validation-card membership-card ${rejected ? 'is-rejected' : ''} ${leaving ? 'is-leaving' : ''}`}>
-      <div className="membership-head">
-        {m.photo_url ? <img className="membership-photo" src={m.photo_url} alt="" width={52} height={52} loading="lazy" decoding="async" /> : <span className="membership-photo">{initials}</span>}
-        <div className="membership-who">
-          <strong>{m.name}</strong>
-          <small>{rejected ? `Refusée ${m.decided_at ? ago(m.decided_at) : ''}` : `Nouvelle inscription · ${m.requested_at ? ago(m.requested_at) : ''}`}</small>
-        </div>
-      </div>
-      <dl className="membership-details">
-        {m.details.filter((d) => !['Prénoms', 'Nom', 'Demande envoyée'].includes(d.label)).map((d) => (
-          <div key={d.label}><dt>{d.label}</dt><dd>{d.label === 'Téléphone' ? <a href={`tel:${d.value}`}>{d.value}</a> : d.value}</dd></div>
-        ))}
-      </dl>
-      <div className="decision-actions">
-        {!rejected && <button className="btn btn-ghost small" disabled={busy} onClick={() => onDecide(false)}>Rejeter</button>}
-        <button className="btn btn-primary small" disabled={busy} onClick={() => onDecide(true)}>{busy ? <span className="spinner" /> : 'Valider'}</button>
-      </div>
-    </article>
   )
 }
 
@@ -122,7 +92,9 @@ function MembershipDecisionBanner() {
     validee: { tone: 'ok', icon: 'check', title: 'Compte validé', text: `${name} a maintenant accès à My vasesdhonneur et en est informé(e).` },
     refusee: { tone: 'ok', icon: 'check', title: 'Inscription refusée', text: `${name} n’a pas accès à la plateforme. En cas d’erreur, vous pouvez encore valider son compte plus bas.` },
     deja: { tone: 'info', icon: 'alert', title: 'Demande déjà traitée', text: info?.status === 'approved' ? `Le compte de ${name} avait déjà été validé${by}. Rien n’a été modifié.` : `L’inscription de ${name} avait déjà été refusée${by}. Rien n’a été modifié.` },
-    expire: { tone: 'info', icon: 'alert', title: 'Lien expiré', text: 'Ce lien n’est plus valable : rien n’a été fait. Décidez ci-dessous si la demande est encore en attente.' },
+    expire: { tone: 'info', icon: 'alert', title: 'Lien expiré', text: info?.on_hold
+      ? 'Ce lien n’est plus valable : rien n’a été fait. Cette inscription est dans « Inscriptions en attente ».'
+      : 'Ce lien n’est plus valable : rien n’a été fait. Décidez ci-dessous si la demande est encore en attente.' },
     refuse: { tone: 'info', icon: 'alert', title: 'Lien non valable', text: 'Ce lien est réservé au pasteur : rien n’a été fait.' },
   }[result as 'validee'] ?? null
   if (!view) return null
@@ -194,6 +166,7 @@ export default function Validations() {
   const [data, setData] = useState<ValidationsData | null>(() => peek<ValidationsData>('/admin/validations') ?? null)
   const [busy, setBusy] = useState<string | null>(null)
   const [rejecting, setRejecting] = useState<MembershipRequest | null>(null)
+  const [holding, setHolding] = useState<MembershipRequest | null>(null)
   const [loadError, setLoadError] = useState('')
   // Demande traitee : sa carte s'efface doucement avant que la liste se mette a jour.
   const [leaving, setLeaving] = useState<string | null>(null)
@@ -267,6 +240,12 @@ export default function Validations() {
       () => api(`/admin/validations/memberships/${m.user_id}`, { method: 'POST', body: { decision: approve ? 'approved' : 'rejected' } }))
   }
 
+  /** En attente : la carte quitte Validations pour « Inscriptions en attente » ; rien n'est envoye a la personne. */
+  async function holdMembership(m: MembershipRequest) {
+    await decide(`m${m.user_id}`, `m${m.user_id}`,
+      () => api(`/admin/validations/memberships/${m.user_id}`, { method: 'POST', body: { decision: 'on_hold' } }))
+  }
+
   async function decideService(id: number, approve: boolean) {
     await decide(`s${id}`, `s${id}`, () => api(`/admin/validations/services/${id}`, { method: 'POST', body: { decision: approve ? 'approved' : 'rejected' } }))
       .catch(() => { /* toast */ })
@@ -296,7 +275,8 @@ export default function Validations() {
           <div className="validation-grid">
             {data.memberships!.map((m) => (
               <MembershipCard key={m.user_id} m={m} busy={busy === `m${m.user_id}`} leaving={leaving === `m${m.user_id}`}
-                onDecide={(approve) => (approve ? void decideMembership(m, true).catch(() => {}) : setRejecting(m))} />
+                onDecide={(approve) => (approve ? void decideMembership(m, true).catch(() => {}) : setRejecting(m))}
+                onHold={() => setHolding(m)} />
             ))}
           </div>
         </section>
@@ -305,6 +285,11 @@ export default function Validations() {
         <ConfirmDialog title={`Rejeter l’inscription de ${rejecting.name} ?`} danger confirmLabel="Rejeter"
           text="La personne n’aura pas accès à la plateforme. Vous pourrez encore la valider plus tard."
           onConfirm={() => decideMembership(rejecting, false)} onClose={() => setRejecting(null)} />
+      )}
+      {holding && (
+        <ConfirmDialog title={`Mettre en attente l’inscription de ${holding.name} ?`} confirmLabel="Mettre en attente"
+          text="Elle quitte les validations et va dans « Inscriptions en attente », où vous pourrez la valider ou la rejeter plus tard. La personne n’est pas prévenue : rien ne change pour elle."
+          onConfirm={() => holdMembership(holding)} onClose={() => setHolding(null)} />
       )}
       {data && (data.services?.length ?? 0) > 0 && (
         <section className="mb-section" id="services">

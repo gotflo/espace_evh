@@ -41,11 +41,18 @@ class Recipients
      */
     private static function staff(): Collection
     {
+        if (self::$batchStaff) {
+            return self::$batchStaff;
+        }
+        // Roles « de gestion » lus d'abord (quelques lignes), puis leurs titulaires par une simple liste : la base
+        // n'evalue plus, pour chaque membre, une sous-requete roles -> permissions (releves « requete lente »).
+        $staffRoles = Role::where('key', 'super_admin')
+            ->orWhereHas('permissions', fn ($p) => $p->where('key', '!=', 'exercises.respond'))->pluck('id');
+
         // Le compte de gestion principal n'est jamais destinataire des alertes sur les membres.
-        return self::$batchStaff ?? User::exceptPlatformManagers()->where(fn ($q) => $q
-            ->whereHas('roles.permissions', fn ($p) => $p->where('key', '!=', 'exercises.respond'))
-            ->orWhereHas('roles', fn ($r) => $r->where('key', 'super_admin'))
-            ->orWhereHas('ledDepartments'))
+        return User::exceptPlatformManagers()->where(fn ($q) => $q
+            ->whereIn('id', DB::table('role_user')->whereIn('role_id', $staffRoles->all() ?: [0])->select('user_id'))
+            ->orWhereIn('id', DB::table('department_leaders')->select('user_id')))
             ->with('roles.permissions', 'ledDepartments:id')->get();
     }
 

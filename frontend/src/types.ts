@@ -808,6 +808,10 @@ export interface MembershipRequest {
   requested_at: string | null
   decided_at: string | null
   decided_by?: string | null
+  /** Mise en attente par le pasteur (« Inscriptions en attente ») : la personne n'en sait rien. */
+  on_hold?: boolean
+  held_at?: string | null
+  held_by?: string | null
 }
 
 export interface ValidationsData {

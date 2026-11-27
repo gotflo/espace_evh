@@ -94,7 +94,7 @@ export function AppLayout({ title, subtitle, actions, children }: {
 }
 
 function Frame({ head, actions, children }: { head: ReactNode; actions: ReactNode; children: ReactNode }) {
-  const { profile, user, roles, hasPermission, isPlatformManager, moduleOn } = useAuth()
+  const { profile, user, roles, hasPermission, isPlatformManager, moduleOn, membership } = useAuth()
   const canViewMembers = hasPermission('members.view_all') || hasPermission('members.view_scope')
   const canManageRoles = hasPermission('roles.manage')
   const canAccounts = hasPermission('accounts.view')
@@ -110,6 +110,8 @@ function Frame({ head, actions, children }: { head: ReactNode; actions: ReactNod
   const canEvents = hasPermission('events.manage')
   const canRequests = hasPermission('requests.handle')
   const canValidate = canValidateWith(hasPermission)
+  // Inscriptions mises en attente : le pasteur (members.approve) seulement.
+  const canHoldMembers = hasPermission('members.approve')
   const canReports = hasPermission('reports.view')
   const canAudit = hasPermission('audit.view')
   const canVerses = hasPermission('verses.view')
@@ -141,7 +143,8 @@ function Frame({ head, actions, children }: { head: ReactNode; actions: ReactNod
   // Demandes a valider : pastille rouge sur « Validations » (et sur « Menu » au telephone, ou ce lien est range).
   const toValidate = useValidationsCount(canValidate).count
   // Devoirs (DS) pas encore faits : pastille rouge sur « Mon devoir (DS) » (espace membre seulement).
-  const toDo = useAssignmentsCount(!isPlatformManager && moduleOn('assignments'))
+  // Compte en attente de validation : rien a lire (le serveur refuserait).
+  const toDo = useAssignmentsCount(!isPlatformManager && moduleOn('assignments') && membership.status === 'approved')
   // Bouton « Menu » du telephone : ce qui attend dans le menu (demandes a valider, devoirs a faire).
   // Messages du chat non lus : pastille rouge sur « Messages » (nombre recu avec le pouls, aucune lecture en plus).
   const chatOn = !isPlatformManager && moduleOn('chat')
@@ -243,9 +246,10 @@ function Frame({ head, actions, children }: { head: ReactNode; actions: ReactNod
           {canValidate && (
             <NavLink to="/admin/validations" className="nav-item">
               <Icon path={ICONS.validate} /><span>Validations</span>
-              {toValidate > 0 && <span key={toValidate} className="nav-badge" aria-label={`${toValidate} en attente`}>{toValidate > 99 ? '99+' : toValidate}</span>}
+              {toValidate > 0 && <span key={toValidate} className="nav-badge" aria-label={`${toValidate} à valider`}>{toValidate > 99 ? '99+' : toValidate}</span>}
             </NavLink>
           )}
+          {canHoldMembers && <NavLink to="/admin/inscriptions-en-attente" className="nav-item"><Icon path={ICONS.pause} /><span>Inscriptions en attente</span></NavLink>}
           {canAttendance && <NavLink to="/admin/presences" className="nav-item"><Icon path={ICONS.attendance} /><span>Présences</span></NavLink>}
           {canRequests && <NavLink to="/admin/demandes" className="nav-item"><Icon path={ICONS.requests} /><span>Demandes</span></NavLink>}
           {canAnnounce && <NavLink to="/admin/annonces" className="nav-item"><Icon path={ICONS.announce} /><span>Annonces</span></NavLink>}

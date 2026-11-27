@@ -262,10 +262,12 @@ class PulseController extends Controller
                 $query->selectSub(self::source($table)->selectRaw('count(*)'), 'c'.$i);
             }
         }
-        // Nouvelles inscriptions : seulement les demandes et decisions (pas chaque visite d'un membre).
+        // Nouvelles inscriptions : seulement les demandes, mises en attente et decisions (pas chaque visite d'un membre).
         $query->selectSub(DB::table('users')->where('approval_status', 'pending')->selectRaw('count(*)'), 'pending')
             ->selectSub(DB::table('users')->selectRaw('max(approval_requested_at)'), 'requested')
-            ->selectSub(DB::table('users')->selectRaw('max(approval_decided_at)'), 'decided');
+            ->selectSub(DB::table('users')->selectRaw('max(approval_decided_at)'), 'decided')
+            ->selectSub(DB::table('users')->where('approval_status', 'pending')->whereNotNull('approval_held_at')->selectRaw('count(*)'), 'held')
+            ->selectSub(DB::table('users')->selectRaw('max(approval_held_at)'), 'held_at');
         $row = $query->first();
 
         $counts = Cache::remember(self::COUNTS_KEY, self::COUNTS_SECONDS, function () {
@@ -286,7 +288,7 @@ class PulseController extends Controller
         foreach (self::SOURCES as $key => $sources) {
             $parts = array_map(fn ($table) => $signatures[$table], $sources);
             if ($key === 'validations') {
-                $parts[] = $row->pending.'.'.$row->requested.'.'.$row->decided;
+                $parts[] = $row->pending.'.'.$row->requested.'.'.$row->decided.'.'.$row->held.'.'.$row->held_at;
             }
             $out[$key] = substr(md5(implode('|', $parts)), 0, 12);
         }

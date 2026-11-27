@@ -222,9 +222,11 @@ class RoleAccessMatrixTest extends TestCase
         Profile::create(['user_id' => $new->id, 'first_name' => 'Nouveau', 'last_name' => 'T', 'gender' => 'homme', 'is_completed' => false,
             'tribe_id' => $this->juda->id, 'matricule' => 'VHCTN0101']);
         $this->assertOnly('Inscription à valider', fn () => $this->getJson("/api/admin/membership-requests/{$new->id}"), ['pasteur_resident']);
+        $this->assertOnly('Inscriptions en attente', fn () => $this->getJson('/api/admin/memberships/on-hold'), ['pasteur_resident']);
         foreach (array_diff(self::ALL, ['pasteur_resident']) as $role) {
             $this->as($role);
             $this->postJson("/api/admin/validations/memberships/{$new->id}", ['decision' => 'approved'])->assertForbidden();
+            $this->postJson("/api/admin/validations/memberships/{$new->id}", ['decision' => 'on_hold'])->assertForbidden();
             $this->assertSame([], $this->getJson('/api/admin/validations')->json('memberships') ?? [], $role);
         }
         // Tant qu'elle n'est pas validee, la personne n'apparait chez personne (fiche, liste).

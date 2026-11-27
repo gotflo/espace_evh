@@ -5,6 +5,7 @@ import { forgetChatPhotos, setChatUnread } from '../chat/chat'
 import { setUnread } from '../notifications'
 import { rememberPreviousVisit } from '../utils/visit'
 import { clearAccountDrafts, setDraftAccount } from '../utils/drafts'
+import { setAccountWaiting } from '../utils/accountOpen'
 import type { AppSettings, AuthPayload, Membership, ModuleName, MyGem, Profile, User, UserRole } from '../types'
 
 interface AuthState {
@@ -73,6 +74,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setIsPlatformManager(!!p.is_platform_manager)
     setRegistration({ tribe_required: p.registration?.tribe_required ?? false, reopened: p.registration?.reopened ?? false })
     setMembership(p.membership ?? { status: 'approved', submitted: true })
+    setAccountWaiting(!!p.membership && p.membership.status !== 'approved')
     if (p.settings) setSettings(p.settings)
   }, [])
 
@@ -81,6 +83,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setDraftAccount(null)
     setUser(null); setProfileState(null); setMyGem(null); setRoles([]); setPermissions([]); setIsSuperAdmin(false); setIsPlatformManager(false)
     setMembership({ status: 'approved', submitted: true })
+    setAccountWaiting(false)
   }, [])
 
   // Session expiree pendant l'utilisation (401) : deconnecte ; la page protegee renvoie vers
@@ -170,7 +173,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       || (membership.status === 'approved' && !!profile?.is_completed && (!registration.tribe_required || !!profile?.tribe_id)),
     registration,
     membership,
-    setMembership,
+    setMembership: (m: Membership) => { setMembership(m); setAccountWaiting(m.status !== 'approved') },
     login, logout, refresh,
     setProfile: setProfileState,
     hasPermission,

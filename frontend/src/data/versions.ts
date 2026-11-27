@@ -18,6 +18,7 @@ const VALIDATORS = ['fiss.review', 'tribes.transfer', 'members.approve', 'depart
 export const PLATFORM = 'platform.manager'
 
 export const APP_VERSIONS: AppVersion[] = [
+  { version: '2.12', items: [{ text: 'Inscriptions mises en attente, à valider plus tard.', perms: ['members.approve'] }] },
   { version: '2.11', items: ['Menu « Mon GEM » : les membres de votre GEM et votre Garde.', 'Chat de votre GEM : discussion de groupe et messages privés.',
     'Mise en forme et couleurs dans votre devoir (DS), et le retour du pasteur.'] },
   { version: '2.10', items: ['Nombre de devoirs à faire sur « Mon devoir (DS) ».'] },

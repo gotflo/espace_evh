@@ -297,7 +297,11 @@ class Notifier
             Log::error('Push : envois abandonnes apres 3 essais', ['count' => $count]);
             $abandoned->update(['sent_at' => now()]);
         }
-        DB::table('push_outbox')->where('created_at', '<', now()->subDays(7))->delete();
+        // Anciens envois : une fois par heure suffit (chaque minute, ce parcours de la table pesait sur la base
+        // partagee de l'hebergement : releves « requete lente » de novembre).
+        if (Cache::add('push-outbox:purged', 1, 3600)) {
+            DB::table('push_outbox')->where('created_at', '<', now()->subDays(7))->delete();
+        }
         Cache::forever('push-outbox:last-run', now()->toIso8601String());
 
         return $sent;

@@ -320,4 +320,127 @@ class MembershipApprovalTest extends TestCase
         $code = $this->postJson('/api/auth/request-otp', ['phone' => '+14185500785'])->assertOk()->json('dev_code');
         $this->postJson('/api/auth/verify-otp', ['phone' => '+14185500785', 'code' => $code])->assertOk()->assertJsonPath('membership.status', 'approved');
     }
+
+    public function test_the_pastor_puts_a_signup_on_hold_it_leaves_validations_and_the_person_knows_nothing(): void
+    {
+        $user = $this->signUp('degaulle@exemple.test');
+        $mailsBefore = OutboundMessage::where('recipient', 'degaulle@exemple.test')->count();
+        Sanctum::actingAs($this->pr->fresh());
+        $this->getJson('/api/admin/validations/count')->assertOk()->assertJsonPath('by.memberships', 1)->assertJsonPath('count', 1);
+        $pulse = $this->getJson('/api/me/pulse')->assertOk()->json('versions.validations');
+
+        $this->postJson("/api/admin/validations/memberships/{$user->id}", ['decision' => 'on_hold'])->assertOk()
+            ->assertJsonPath('message', 'Inscription mise en attente : retrouvez-la dans « Inscriptions en attente ».');
+
+        // Elle quitte Validations (liste, pastille, bandeau de l'accueil) et va dans « Inscriptions en attente ».
+        $this->getJson('/api/admin/validations')->assertOk()->assertJsonPath('memberships', [])->assertJsonPath('count', 0);
+        $this->getJson('/api/admin/validations/count')->assertOk()->assertJsonPath('by.memberships', 0)->assertJsonPath('count', 0);
+        $held = $this->getJson('/api/admin/memberships/on-hold')->assertOk()
+            ->assertJsonCount(1, 'memberships')->assertJsonPath('memberships.0.user_id', $user->id)
+            ->assertJsonPath('memberships.0.name', 'Degaulle Kaswende')->assertJsonPath('memberships.0.status', 'pending')
+            ->assertJsonPath('memberships.0.on_hold', true)->assertJsonPath('memberships.0.held_by', 'Abraham Andebi')
+            ->assertJsonPath('memberships.0.held_at', now()->toIso8601String());
+        $this->assertContains('Demande envoyée', array_column($held->json('memberships.0.details'), 'label'));
+        // Les ecrans des autres pasteurs suivent (pouls « validations »).
+        $this->assertNotSame($pulse, $this->getJson('/api/me/pulse')->json('versions.validations'));
+        // Deja en attente : rien n'est refait.
+        $this->postJson("/api/admin/validations/memberships/{$user->id}", ['decision' => 'on_hold'])->assertStatus(409)
+            ->assertJsonPath('message', 'Cette inscription est déjà en attente.');
+        $this->assertSame(1, DB::table('audit_logs')->where('action', 'member.held')->where('user_id', $this->pr->id)->count());
+
+        // Pour la personne, rien ne change : meme ecran d'attente, memes acces, aucun message, aucune trace.
+        $user->refresh();
+        $this->assertSame(User::PENDING, $user->approval_status);
+        $this->assertFalse((bool) $user->profile->is_completed);
+        Sanctum::actingAs($user);
+        $me = $this->getJson('/api/me')->assertOk()->assertJsonPath('membership', ['status' => 'pending', 'submitted' => true]);
+        foreach (['held', 'on_hold', 'attente'] as $word) {
+            $this->assertStringNotContainsString($word, $me->getContent());
+        }
+        $this->assertArrayNotHasKey('approval_held_at', $user->toArray());
+        foreach (['/api/me/home', '/api/me/fiss', '/api/me/notifications', '/api/calendar'] as $url) {
+            $this->getJson($url)->assertForbidden()->assertJsonPath('membership', 'pending');
+        }
+        $this->getJson('/api/dashboard/verse')->assertOk();
+        $this->assertSame(0, UserNotification::where('user_id', $user->id)->count());
+        $this->assertSame($mailsBefore, OutboundMessage::where('recipient', 'degaulle@exemple.test')->count());
+
+        // Plus tard, le pasteur la valide depuis « Inscriptions en attente » : memes effets qu'une validation.
+        Carbon::setTestNow(now()->addDays(5));
+        Sanctum::actingAs($this->pr->fresh());
+        $this->postJson("/api/admin/validations/memberships/{$user->id}", ['decision' => 'approved'])->assertOk()
+            ->assertJsonPath('message', 'Compte validé : la personne est prévenue.');
+        $user->refresh();
+        $this->assertSame(User::APPROVED, $user->approval_status);
+        $this->assertNull($user->approval_held_at);
+        $this->assertTrue((bool) $user->profile->is_completed);
+        $this->getJson('/api/admin/memberships/on-hold')->assertOk()->assertJsonPath('memberships', []);
+        $this->assertSame(1, OutboundMessage::where('kind', 'membership_approved')->where('recipient', 'degaulle@exemple.test')->count());
+        $this->assertSame(1, UserNotification::where('user_id', $user->id)->where('title', 'Votre compte est validé')->count());
+        $this->assertSame(1, UserNotification::where('user_id', $this->patriarch->id)->where('title', 'Nouveau membre : Degaulle Kaswende')->count());
+        $this->assertContains($user->id, array_column($this->getJson('/api/admin/members')->json('members'), 'user_id'));
+        Sanctum::actingAs($user->fresh());
+        $this->getJson('/api/me/notifications')->assertOk();
+    }
+
+    public function test_a_signup_on_hold_can_be_rejected_later_or_decided_with_the_email_buttons(): void
+    {
+        $user = $this->signUp('degaulle@exemple.test');
+        $mail = OutboundMessage::where('kind', 'membership_request')->sole();
+        Sanctum::actingAs($this->pr->fresh());
+        $this->postJson("/api/admin/validations/memberships/{$user->id}", ['decision' => 'on_hold'])->assertOk();
+
+        // Rejet depuis « Inscriptions en attente » : la personne recoit la reponse habituelle, l'erreur reste corrigeable.
+        $this->postJson("/api/admin/validations/memberships/{$user->id}", ['decision' => 'rejected'])->assertOk();
+        $this->assertSame(User::REJECTED, $user->fresh()->approval_status);
+        $this->assertNull($user->fresh()->approval_held_at);
+        $this->assertSame(1, OutboundMessage::where('kind', 'membership_rejected')->count());
+        $this->getJson('/api/admin/memberships/on-hold')->assertJsonPath('memberships', []);
+        $this->getJson('/api/admin/validations')->assertJsonPath('memberships_rejected.0.user_id', $user->id)
+            ->assertJsonPath('memberships_rejected.0.on_hold', false);
+        // Une demande traitee ne se met plus en attente.
+        $this->postJson("/api/admin/validations/memberships/{$user->id}", ['decision' => 'on_hold'])->assertStatus(409)
+            ->assertJsonPath('message', 'Cette demande a déjà été traitée.');
+        $this->postJson("/api/admin/validations/memberships/{$user->id}", ['decision' => 'approved'])->assertOk();
+        $this->postJson("/api/admin/validations/memberships/{$user->id}", ['decision' => 'on_hold'])->assertStatus(409);
+        $this->postJson("/api/admin/validations/memberships/{$this->patriarch->id}", ['decision' => 'on_hold'])->assertStatus(409);
+        $this->postJson("/api/admin/validations/memberships/{$user->id}", ['decision' => 'paused'])->assertUnprocessable();
+
+        // Les boutons du courriel restent valables pour une inscription en attente.
+        $user->refresh()->forceFill(['approval_status' => User::PENDING, 'approval_decided_at' => null, 'approval_decided_by' => null])->save();
+        $this->postJson("/api/admin/validations/memberships/{$user->id}", ['decision' => 'on_hold'])->assertOk();
+        auth()->forgetGuards();
+        $this->post($mail->payload['approveUrl'])->assertStatus(303)
+            ->assertRedirect('https://espace.vasesdhonneurchicoutimi.org/admin/validations?inscription='.$user->id.'&resultat=validee');
+        $this->assertSame(User::APPROVED, $user->fresh()->approval_status);
+        $this->assertNull($user->fresh()->approval_held_at);
+    }
+
+    public function test_only_the_pastor_puts_on_hold_and_sees_the_signups_on_hold(): void
+    {
+        // Profil pas encore envoye : rien a mettre en attente.
+        $draft = User::create(['phone' => '+14185593030']);
+        $draft->forceFill(['approval_status' => User::PENDING])->save();
+        Sanctum::actingAs($this->pr->fresh());
+        $this->postJson("/api/admin/validations/memberships/{$draft->id}", ['decision' => 'on_hold'])->assertStatus(409)
+            ->assertJsonPath('message', 'Cette personne n\'a pas encore envoyé son profil.');
+
+        $user = $this->signUp();
+        foreach ([$this->patriarch->fresh(), $user->fresh()] as $other) {
+            Sanctum::actingAs($other);
+            $this->postJson("/api/admin/validations/memberships/{$user->id}", ['decision' => 'on_hold'])->assertForbidden();
+            $this->getJson('/api/admin/memberships/on-hold')->assertForbidden();
+        }
+        $this->assertNull($user->fresh()->approval_held_at);
+
+        // Un autre role a qui le pasteur confie members.approve : il met en attente et voit la liste.
+        $role = Role::create(['key' => 'secretariat', 'name' => 'Secrétariat']);
+        $role->permissions()->attach(DB::table('permissions')->where('key', 'members.approve')->value('id'));
+        $secretary = $this->member('+14185593031', 'Sara', 'Secrétaire', null);
+        $secretary->roles()->attach($role->id);
+        Sanctum::actingAs($secretary->fresh());
+        $this->postJson("/api/admin/validations/memberships/{$user->id}", ['decision' => 'on_hold'])->assertOk();
+        Sanctum::actingAs($this->pr->fresh());
+        $this->getJson('/api/admin/memberships/on-hold')->assertOk()->assertJsonPath('memberships.0.held_by', 'Sara Secrétaire');
+    }
 }

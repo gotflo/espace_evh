@@ -59,15 +59,19 @@ export function YouTubePlayer({ target, videoId, resumeAt = 0, track, onProgress
 
   useEffect(() => {
     let player: YTPlayer | null = null
+    // Les methodes du lecteur (etat, position...) n'existent qu'apres « onReady » : un appel avant (chargement lent,
+    // iPhone) leve « getPlayerState is not a function » (releve de production du 22/11).
+    let ready = false
     let disposed = false
+    const usable = (p: YTPlayer | null): p is YTPlayer => ready && !!p && typeof p.getPlayerState === 'function'
     const tracker = createPlaybackTracker({
       target, resumeAt, track,
-      source: () => (player ? { time: () => player!.getCurrentTime(), duration: () => player!.getDuration(), rate: () => player!.getPlaybackRate() } : null),
+      source: () => (usable(player) ? { time: () => player!.getCurrentTime(), duration: () => player!.getDuration(), rate: () => player!.getPlaybackRate() } : null),
       onProgress: (r) => onProgressRef.current?.(r),
     })
 
     function onState(e: { data: number }) {
-      if (!player) return
+      if (!usable(player)) return
       if (e.data === PLAYING) tracker.playing()
       else tracker.stopped(e.data === ENDED)
     }
@@ -81,13 +85,14 @@ export function YouTubePlayer({ target, videoId, resumeAt = 0, track, onProgress
         host: 'https://www.youtube-nocookie.com',
         playerVars: { playsinline: 1, rel: 0, modestbranding: 1, start: Math.max(0, Math.floor(resumeAt)), origin: window.location.origin },
         events: {
+          onReady: () => { ready = true },
           onStateChange: onState,
           onError: () => setError("La vidéo ne peut pas être lue ici. Elle est peut-être privée ou son auteur interdit sa lecture hors de YouTube."),
         },
       })
     }).catch(() => setError('Impossible de charger le lecteur YouTube. Vérifiez votre connexion.'))
 
-    const flushTimer = window.setInterval(() => { if (player?.getPlayerState() === PLAYING) tracker.tick() }, 15000)
+    const flushTimer = window.setInterval(() => { if (usable(player) && player.getPlayerState() === PLAYING) tracker.tick() }, 15000)
     const onHide = () => { if (document.visibilityState === 'hidden') tracker.exit() }
     const onExit = () => tracker.exit()
     document.addEventListener('visibilitychange', onHide)
@@ -99,7 +104,7 @@ export function YouTubePlayer({ target, videoId, resumeAt = 0, track, onProgress
       document.removeEventListener('visibilitychange', onHide)
       window.removeEventListener('pagehide', onExit)
       tracker.dispose()
-      player?.destroy()
+      if (typeof player?.destroy === 'function') player.destroy()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- la cible change seulement avec son type et son id
   }, [target.kind, target.id, videoId, resumeAt, track])

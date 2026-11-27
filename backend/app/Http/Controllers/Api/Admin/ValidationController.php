@@ -38,8 +38,8 @@ class ValidationController extends Controller
             'vertumetre' => $user->hasPermission('fiss.review') ? $this->pendingVertumetre($user)->count() : 0,
             'tribes' => $user->hasPermission('tribes.transfer') ? $this->pendingTribes($user)->count() : 0,
             'deletions' => $user->isSuperAdmin() ? MemberDeletionRequest::where('status', 'pending')->count() : 0,
-            'memberships' => MembershipService::canApprove($user)
-                ? User::where('approval_status', User::PENDING)->whereNotNull('approval_requested_at')->count() : 0,
+            // Sans les inscriptions mises en attente : elles ne sont plus a traiter ici.
+            'memberships' => MembershipService::canApprove($user) ? MembershipService::awaiting()->count() : 0,
         ];
 
         return response()->json(['count' => array_sum($by), 'by' => $by]);
@@ -118,11 +118,12 @@ class ValidationController extends Controller
                 ])->values()->all();
         }
 
-        // Nouvelles inscriptions (pasteur) : en attente, et refusees ces 30 derniers jours (erreur corrigeable).
+        // Nouvelles inscriptions (pasteur) : a valider (sans celles mises en attente), et refusees ces 30 derniers
+        // jours (erreur corrigeable).
         $memberships = [];
         $rejected = [];
         if (MembershipService::canApprove($user)) {
-            $memberships = User::where('approval_status', User::PENDING)->whereNotNull('approval_requested_at')
+            $memberships = MembershipService::awaiting()
                 ->with('profile.tribe', 'profile.departments', 'profile.gem')->oldest('approval_requested_at')->limit(100)->get()
                 ->map(fn (User $u) => MembershipService::present($u))->values()->all();
             $rejected = User::where('approval_status', User::REJECTED)->where('approval_decided_at', '>=', now()->subDays(30))
@@ -150,14 +151,38 @@ class ValidationController extends Controller
         return response()->json(['message' => $data['decision'] === 'approved' ? 'Inscription validée.' : 'Demande refusée.']);
     }
 
-    /** Valider ou rejeter une nouvelle inscription (un compte rejete peut encore etre valide). */
+    /**
+     * Valider, rejeter ou mettre en attente une nouvelle inscription (un compte rejete peut encore etre valide ;
+     * une inscription en attente se valide ou se rejette plus tard, depuis « Inscriptions en attente »).
+     */
     public function decideMembership(Request $request, User $member): JsonResponse
     {
-        $data = $request->validate(['decision' => ['required', 'in:approved,rejected']]);
+        $data = $request->validate(['decision' => ['required', 'in:approved,rejected,on_hold']]);
+        if ($data['decision'] === 'on_hold') {
+            MembershipService::hold($request->user(), $member);
+
+            return response()->json(['message' => 'Inscription mise en attente : retrouvez-la dans « Inscriptions en attente ».']);
+        }
         MembershipService::decide($request->user(), $member, $data['decision'] === 'approved');
 
         return response()->json(['message' => $data['decision'] === 'approved'
             ? 'Compte validé : la personne est prévenue.' : 'Inscription refusée.']);
+    }
+
+    /**
+     * Inscriptions mises en attente par le pasteur, les plus anciennes mises en attente d'abord, avec qui les a mises
+     * en attente (plusieurs pasteurs peuvent valider). Le pasteur seul.
+     */
+    public function onHoldMemberships(Request $request): JsonResponse
+    {
+        abort_unless(MembershipService::canApprove($request->user()), 403, 'Réservé au pasteur.');
+        $held = MembershipService::onHold()->with('profile.tribe', 'profile.departments', 'profile.gem')
+            ->oldest('approval_held_at')->limit(200)->get();
+        $by = User::with('profile')->whereIn('id', $held->pluck('approval_held_by')->filter()->unique())->get()->keyBy('id');
+
+        return response()->json(['memberships' => $held->map(fn (User $u) => MembershipService::present($u) + [
+            'held_by' => $by->get($u->approval_held_by)?->profile?->full_name,
+        ])->values()->all()]);
     }
 
     /** Une inscription (bandeau de confirmation apres un bouton du courriel). */

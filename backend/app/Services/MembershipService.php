@@ -9,6 +9,7 @@ use App\Support\LocalTestMode;
 use App\Support\PlatformSettings;
 use App\Support\ProfileCompletion;
 use App\Support\Recipients;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\URL;
@@ -22,6 +23,7 @@ use Illuminate\Support\Facades\URL;
  * la personne est prevenue (courriel, notification) ; le patriarche de sa tribu recoit une notification et un courriel
  * avec son profil complet. Tant qu'il n'est pas valide, le profil reste « non termine »
  * (is_completed = false) : le compte n'apparait dans aucune liste, statistique, audience ni relance.
+ * Le pasteur peut aussi mettre une inscription en attente (voir hold) et la valider ou la rejeter plus tard.
  */
 class MembershipService
 {
@@ -44,6 +46,41 @@ class MembershipService
     public static function canApprove(User $user): bool
     {
         return $user->hasPermission('members.approve');
+    }
+
+    /**
+     * Inscriptions envoyees et a valider (liste et pastille de « Validations ») : sans celles que le pasteur a mises
+     * en attente, qui ne sont plus que dans « Inscriptions en attente ».
+     */
+    public static function awaiting(): Builder
+    {
+        return User::where('approval_status', User::PENDING)->whereNotNull('approval_requested_at')->whereNull('approval_held_at');
+    }
+
+    /** Inscriptions mises en attente par le pasteur (toujours « pending » pour la personne). */
+    public static function onHold(): Builder
+    {
+        return User::where('approval_status', User::PENDING)->whereNotNull('approval_requested_at')->whereNotNull('approval_held_at');
+    }
+
+    /**
+     * Mettre une inscription en attente : elle quitte « Validations » pour « Inscriptions en attente ». Tout se joue
+     * chez le pasteur : la personne n'est ni prevenue ni changee (toujours « en attente de validation », memes acces),
+     * et la decision se prend plus tard, de la meme facon (application ou boutons du courriel).
+     */
+    public static function hold(User $by, User $member): void
+    {
+        abort_unless(self::canApprove($by), 403, 'Seul le pasteur valide les nouvelles inscriptions.');
+        abort_if($member->approval_requested_at === null && $member->approval_status === User::PENDING, 409, 'Cette personne n\'a pas encore envoyé son profil.');
+        $now = now();
+        $claimed = self::awaiting()->where('id', $member->id)
+            ->update(['approval_held_at' => $now, 'approval_held_by' => $by->id, 'updated_at' => $now]);
+        if ($claimed !== 1) {
+            $fresh = $member->fresh();
+            abort_if($fresh?->approval_status === User::PENDING && $fresh->approval_held_at !== null, 409, 'Cette inscription est déjà en attente.');
+            abort(409, 'Cette demande a déjà été traitée.');
+        }
+        Audit::log('member.held', $member->profile, $member->id, ['approval_held' => false], ['approval_held' => true], [], $by);
     }
 
     /** Profil envoye : le pasteur est prevenu (une seule fois par inscription). */
@@ -121,9 +158,11 @@ class MembershipService
         $from = $approve ? [User::PENDING, User::REJECTED] : [User::PENDING];
         abort_if($member->approval_requested_at === null && $member->approval_status === User::PENDING, 409, 'Cette personne n\'a pas encore envoyé son profil.');
         $now = now();
+        // Decision prise (meme depuis « Inscriptions en attente ») : l'inscription n'est plus en attente.
         $claimed = User::where('id', $member->id)->whereIn('approval_status', $from)->update([
             'approval_status' => $approve ? User::APPROVED : User::REJECTED,
-            'approval_decided_at' => $now, 'approval_decided_by' => $by->id, 'updated_at' => $now,
+            'approval_decided_at' => $now, 'approval_decided_by' => $by->id,
+            'approval_held_at' => null, 'approval_held_by' => null, 'updated_at' => $now,
         ]);
         abort_unless($claimed === 1, 409, 'Cette demande a déjà été traitée.');
         $member->refresh()->load('profile.tribe');
@@ -279,6 +318,9 @@ class MembershipService
             'details' => self::details($member),
             'requested_at' => $member->approval_requested_at?->toIso8601String(),
             'decided_at' => $member->approval_decided_at?->toIso8601String(),
+            // Mise en attente par le pasteur (vue des pasteurs seulement) : la personne n'en sait rien.
+            'on_hold' => $member->approval_status === User::PENDING && $member->approval_held_at !== null,
+            'held_at' => $member->approval_held_at?->toIso8601String(),
         ];
     }
 }
