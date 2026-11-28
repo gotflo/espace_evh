@@ -63,6 +63,20 @@ class MyFamilyController extends Controller
         return response()->json(['message' => 'Lien familial confirmé.', 'family' => FamilyService::overview($request->user())]);
     }
 
+    /** « Je suis son conjoint(e) » : la personne m'avait indique comme son enfant par erreur. */
+    public function claimSpouse(Request $request, FamilyLink $link): JsonResponse
+    {
+        FamilyService::claimSpouse($request->user(), $link);
+        $family = FamilyService::overview($request->user());
+
+        return response()->json([
+            'message' => ($family['spouse']['status'] ?? null) === 'confirmed'
+                ? 'C’est corrigé : vous êtes liés comme conjoints.'
+                : 'C’est corrigé : vous l’avez indiqué(e) comme conjoint(e), en attente de sa confirmation.',
+            'family' => $family,
+        ]);
+    }
+
     public function decline(Request $request, FamilyLink $link): JsonResponse
     {
         FamilyService::decline($request->user(), $link);

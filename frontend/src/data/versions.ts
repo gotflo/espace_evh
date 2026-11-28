@@ -18,6 +18,13 @@ const VALIDATORS = ['fiss.review', 'tribes.transfer', 'members.approve', 'depart
 export const PLATFORM = 'platform.manager'
 
 export const APP_VERSIONS: AppVersion[] = [
+  { version: '2.13', items: ['Mes cultes : les cultes du dimanche en vidéo, avec vos notes personnelles.',
+    'Formation : indiquez les écoles de formation que vous suivez.',
+    { text: 'Écoles de formation : les membres inscrits par école.', perms: ['formations.view'] },
+    // Pasteurs, patriarche, AP (pas le Garde, qui a aussi exercises.create) : gems.manage les distingue.
+    { text: 'Exercices : en envoyer un à un membre précis.', perms: ['gems.manage'] },
+    'Famille : un conjoint indiqué par erreur comme enfant se corrige d’un geste.',
+    { text: 'Cultes du dimanche récupérés sur YouTube : afficher, masquer ou ajouter une vidéo.', perms: [PLATFORM] }] },
   { version: '2.12', items: [{ text: 'Inscriptions mises en attente, à valider plus tard.', perms: ['members.approve'] }] },
   { version: '2.11', items: ['Menu « Mon GEM » : les membres de votre GEM et votre Garde.', 'Chat de votre GEM : discussion de groupe et messages privés.',
     'Mise en forme et couleurs dans votre devoir (DS), et le retour du pasteur.'] },

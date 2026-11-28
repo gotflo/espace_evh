@@ -216,6 +216,15 @@ function MemberDetailView() {
               <span>Départements</span>
               <strong>{p?.departments && p.departments.length > 0 ? p.departments.map((d) => d.name).join(', ') : 'Aucun'}</strong>
             </div>
+            {/* Ecoles de formation : pasteurs, patriarche et AP de sa tribu (le serveur envoie null sinon). */}
+            {data.formations && (
+              <div className="detail-line">
+                <span>Formations</span>
+                <strong>{data.formations.length > 0
+                  ? data.formations.map((f) => (f.school === 'autres' && f.label ? `${f.name} : ${f.label}` : f.name)).join(', ')
+                  : 'Aucune'}</strong>
+              </div>
+            )}
             {(p?.birth_day || p?.birth_month) && <div className="detail-line"><span>Anniversaire</span><strong>{p?.birth_day ?? '?'} / {p?.birth_month ?? '?'}</strong></div>}
             {p?.year_verse && <div className="detail-line"><span>Verset de l'année</span><strong>{p.year_verse}</strong></div>}
             {data.led_departments.length > 0 && <div className="detail-line"><span>Responsable de</span><strong>{data.led_departments.map((d) => d.name).join(', ')}</strong></div>}
@@ -368,7 +377,7 @@ function MemberDetailView() {
       {canViewSpiritual && data.can_view_fiss && id && <MemberGrowth userId={id} memberName={p?.full_name} />}
       {/* Fiches de meditation : patriarche de la tribu et pasteurs seulement (le serveur decide). */}
       {data.can_view_meditations && moduleOn('meditation') && id && <MemberMeditationPanel userId={id} />}
-      {ab.exercises_view && id && <MemberExercises userId={id} />}
+      {ab.exercises_view && id && <MemberExercises userId={id} canSend={!!ab.exercise_individual && moduleOn('exercises')} />}
       {canViewSpiritual && id && <SpiritualPanel userId={id} canRecord={ab.spiritual_record} />}
       {ab.evaluations_view && id && <EvaluationsPanel userId={id} canManage={ab.evaluations_manage} />}
       {ab.deletion && id && <MemberDeletion userId={id} name={data.profile?.full_name ?? 'ce membre'} />}

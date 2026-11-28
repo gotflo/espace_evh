@@ -20,6 +20,10 @@ class RefreshPulse
     private const IGNORED = ['api/me/*/progress', 'api/me/*/*/progress', 'api/me/notifications*', 'api/me/push*', 'api/push/*', 'api/monitor/*', 'api/auth/*', 'api/me/pulse', 'api/me/announcements/read',
         // Chat : il a sa propre mise a jour en direct, un message ne recharge pas les ecrans de toute l'eglise.
         'api/me/chat*',
+        // Mes cultes : notes (enregistrees pendant la saisie) et lecture ne concernent que le membre.
+        'api/me/cultes*',
+        // Presentation des nouveautes vue : rien ne change pour les autres.
+        'api/me/whats-new',
         // « Lu par le pasteur » : seule la page du membre concerne se met a jour (pouls personnel).
         'api/admin/assignment-responses/read'];
 

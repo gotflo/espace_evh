@@ -128,13 +128,15 @@ function Frame({ head, actions, children }: { head: ReactNode; actions: ReactNod
   // Suivi du mois : publication des devoirs, et suivi (pasteurs, patriarches et AP de leurs tribus).
   const canTrack = hasPermission('spiritual.view') && (hasPermission('members.view_all') || roles.some((r) => r.scope_kind === 'tribe'))
   const canGrowth = (hasPermission('assignments.publish') || canTrack) && (moduleOn('assignments') || moduleOn('resolutions'))
+  // Ecoles de formation : pasteurs (toute l'eglise), patriarche et AP (leurs tribus).
+  const canFormations = hasPermission('formations.view') && moduleOn('formations')
 
   // Rendez-vous : le pasteur les recoit (il n'en prend pas) ; le protocole les organise.
   const isPastorHost = hasPermission('appointments.host')
   const canAppointments = (isPastorHost || hasPermission('appointments.organize')) && moduleOn('appointments')
   const isLeader = canAppointments || canViewMembers || canAttendance || canExercises || canAnnounce || canEvents
     || canRequests || canManageRoles || canAccounts || canPlatform || canSettings || canManageGems || canManageOrg || canValidate || canReports
-    || canLeaderReports || canAudit || canVerses || canSchedule || canResources || canGrowth || canNotify
+    || canLeaderReports || canAudit || canVerses || canSchedule || canResources || canGrowth || canNotify || canFormations
 
   const initials = ((profile?.first_name?.[0] ?? '') + (profile?.last_name?.[0] ?? '')).toUpperCase()
   const mainRole = mainRoleLabel(roles)
@@ -207,6 +209,7 @@ function Frame({ head, actions, children }: { head: ReactNode; actions: ReactNod
               {isLeader && <span className="nav-section">Mon espace</span>}
               <NavLink to="/tableau-de-bord" className="nav-item"><Icon path={ICONS.dashboard} /><span>Accueil</span></NavLink>
               <NavLink to="/calendrier" className="nav-item"><Icon path={ICONS.calendar} /><span>Calendrier</span></NavLink>
+              {moduleOn('cultes') && <NavLink to="/mes-cultes" className="nav-item"><Icon path={ICONS.culte} /><span>Mes cultes</span></NavLink>}
               <NavLink to="/servir" className="nav-item"><Icon path={ICONS.serve} /><span>Service</span></NavLink>
               <NavLink to="/mon-gem" className="nav-item"><Icon path={ICONS.gem} /><span>Mon GEM</span></NavLink>
               {chatOn && (
@@ -218,6 +221,7 @@ function Frame({ head, actions, children }: { head: ReactNode; actions: ReactNod
               {moduleOn('spiritual') && <NavLink to="/ma-vie-spirituelle" className="nav-item"><Icon path={ICONS.spiritual} /><span>Ma vie spirituelle</span></NavLink>}
               <NavLink to="/ma-fiche" className="nav-item"><Icon path={ICONS.fiss} /><span>Ma fiche (FISS)</span></NavLink>
               {moduleOn('meditation') && <NavLink to="/meditation" className="nav-item"><Icon path={ICONS.book} /><span>Méditation</span></NavLink>}
+              {moduleOn('formations') && <NavLink to="/formation" className="nav-item"><Icon path={ICONS.school} /><span>Formation</span></NavLink>}
               {moduleOn('vertumetre') && <NavLink to="/vertumetre" className="nav-item"><Icon path={ICONS.reports} /><span>Mon Vertumètre</span></NavLink>}
               {moduleOn('resolutions') && <NavLink to="/mes-resolutions" className="nav-item"><Icon path={ICONS.target} /><span>Mes RM</span></NavLink>}
               {moduleOn('assignments') && (
@@ -241,6 +245,7 @@ function Frame({ head, actions, children }: { head: ReactNode; actions: ReactNod
           {isGarde && <NavLink to="/admin/rapport-gem" className="nav-item"><Icon path={ICONS.gem} /><span>Rapport de GEM</span></NavLink>}
           {canReports && <NavLink to="/admin/rapports" className="nav-item"><Icon path={ICONS.reports} /><span>Rapports</span></NavLink>}
           {canLeaderReports && <NavLink to="/admin/rapports-mensuels" className="nav-item"><Icon path={ICONS.clipboard} /><span>Rapports mensuels</span></NavLink>}
+          {canFormations && <NavLink to="/admin/formations" className="nav-item"><Icon path={ICONS.school} /><span>Formations</span></NavLink>}
           {canGrowth && <NavLink to="/admin/devoirs-rm" className="nav-item"><Icon path={ICONS.target} /><span>{canTrack ? 'Suivi du mois' : 'Devoirs (DS)'}</span></NavLink>}
           {canAppointments && <NavLink to="/admin/rendez-vous" className="nav-item"><Icon path={ICONS.clock} /><span>Rendez-vous</span></NavLink>}
           {canValidate && (
@@ -265,6 +270,7 @@ function Frame({ head, actions, children }: { head: ReactNode; actions: ReactNod
           {canAudit && <NavLink to="/admin/journal" className="nav-item"><Icon path={ICONS.audit} /><span>Journal</span></NavLink>}
           {canSettings && <NavLink to="/admin/apparence" className="nav-item"><Icon path={ICONS.image} /><span>Apparence</span></NavLink>}
           {canNotify && <NavLink to="/admin/notifications" className="nav-item"><Icon path={ICONS.bell} /><span>Notifications</span></NavLink>}
+          {isPlatformManager && moduleOn('cultes') && <NavLink to="/admin/cultes" className="nav-item"><Icon path={ICONS.culte} /><span>Cultes du dimanche</span></NavLink>}
           {canSettings && <NavLink to="/admin/reglages" className="nav-item"><Icon path={ICONS.settings} /><span>Réglages</span></NavLink>}
           {/* Compte de gestion (sans espace membre) : ses parametres aussi. */}
           {isPlatformManager && <NavLink to="/parametres" className="nav-item"><Icon path={ICONS.settings} /><span>Paramètres</span></NavLink>}

@@ -76,6 +76,13 @@ return [
         'subject' => env('VAPID_SUBJECT'),
     ],
 
+    // « Mes cultes » : les cultes du dimanche de la chaine YouTube de l'eglise (API YouTube Data v3).
+    // Cle restreinte a cette API, jamais envoyee aux navigateurs. Sans cle, rien n'est recupere.
+    'youtube' => [
+        'key' => env('YOUTUBE_API_KEY'),
+        'channel' => env('YOUTUBE_CHANNEL', '@vasesdhonneurchicoutimi'),
+    ],
+
     // Automatismes (rappels, anniversaires...) : declenches par le cron Laravel et, en secours,
     // par l'activite de l'application (au plus toutes les 5 minutes).
     'automation' => [

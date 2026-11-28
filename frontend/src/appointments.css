@@ -313,6 +313,7 @@ a.appt-chip { color: #0d5f57; }
 .member-ex-text small { color: var(--text-muted); font-size: 0.8rem; }
 .member-ex .exercise-badge { flex-shrink: 0; white-space: nowrap; }
 .member-ex-more { font-size: 0.85rem; margin-top: 0.3rem; }
+.member-ex-send { display: inline-flex; align-items: center; gap: 0.35rem; margin: 0.5rem 0 0.2rem; min-height: 40px; text-decoration: none; }
 @media (max-width: 420px) { .member-ex-line { flex-direction: column; } }
 .ex-filters .filter-chips { flex-wrap: wrap; overflow: visible; }
 .admin-exercise-main strong { overflow-wrap: anywhere; line-height: 1.3; }

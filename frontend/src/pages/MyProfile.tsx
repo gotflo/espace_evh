@@ -133,6 +133,25 @@ export default function MyProfile() {
     } finally { setBusy(false) }
   }
 
+  /**
+   * Apres un lien familial (conjoint confirme, « Je suis son conjoint(e) ») : le serveur a pu passer la situation a
+   * « Marié(e) » et reprendre la date de mariage du conjoint. L'ecran suit le serveur ; sans cela il gardait l'ancienne
+   * situation, et « Enregistrer » l'aurait renvoyee (lien conjugal defait). Rien d'autre en cours : pas de « modifie ».
+   */
+  function syncAfterFamily() {
+    api<{ profile: Profile | null; completion: ProfileCompletion | null }>('/profile').then((r) => {
+      setCompletion(r.completion)
+      const p = r.profile
+      if (!p) return
+      const next = { marital: p.marital_status ?? '', day: p.wedding_day?.toString() ?? '', month: p.wedding_month?.toString() ?? '' }
+      if (next.marital === marital && next.day === weddingDay && next.month === weddingMonth) return
+      const othersPending = personal.dirty
+      setMarital(next.marital); setWeddingDay(next.day); setWeddingMonth(next.month)
+      setProfile(p)
+      if (!othersPending) personal.reset()
+    }).catch(() => {})
+  }
+
   async function saveSpiritual() {
     setError(''); setBusy(true)
     try {
@@ -267,7 +286,7 @@ export default function MyProfile() {
           <FamilySection marital={marital} onMarital={setMarital} weddingDay={weddingDay} weddingMonth={weddingMonth}
             onWedding={(d, m) => { setWeddingDay(d); setWeddingMonth(m) }} onSaveProfile={savePersonal} busy={busy} changed={personal.dirty}
             hasChildrenInitial={profile?.has_children ?? null}
-            onFamilySaved={() => { api<{ completion: ProfileCompletion | null }>('/profile').then((r) => setCompletion(r.completion)).catch(() => {}) }} />
+            onFamilySaved={syncAfterFamily} />
         </section>
       )}
 

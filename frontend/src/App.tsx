@@ -54,6 +54,9 @@ const MyGem = page(() => import('./pages/MyGem'), false, '/mon-gem')
 const Chat = page(() => import('./pages/Chat'), false, '/chat')
 const MyFiss = page(() => import('./pages/MyFiss'), false, '/ma-fiche')
 const MyMeditation = page(() => import('./pages/MyMeditation'), false, '/meditation')
+const MyCultes = page(() => import('./pages/MyCultes'), false, '/mes-cultes')
+const MyFormation = page(() => import('./pages/MyFormation'), false, '/formation')
+const CulteDetail = page(() => import('./pages/CulteDetail'), false, '/mes-cultes/:id')
 const Calendar = page(() => import('./pages/Calendar'), false, '/calendrier')
 const Services = page(() => import('./pages/Services'), false, '/servir')
 const Notifications = page(() => import('./pages/Notifications'), false, '/notifications')
@@ -79,6 +82,8 @@ const Accounts = page(() => import('./pages/admin/Accounts'), true, '/admin/comp
 const Resources = page(() => import('./pages/admin/Resources'), true, '/admin/ressources')
 const Settings = page(() => import('./pages/admin/Settings'), true, '/admin/reglages')
 const NotificationCenter = page(() => import('./pages/admin/NotificationCenter'), true, '/admin/notifications')
+const AdminCultes = page(() => import('./pages/admin/Cultes'), true, '/admin/cultes')
+const AdminFormations = page(() => import('./pages/admin/Formations'), true, '/admin/formations')
 const AppearancePage = page(() => import('./pages/admin/Appearance'), true, '/admin/apparence')
 
 // Ouverture de l'application deja connecte : la page demandee se telecharge pendant la
@@ -279,6 +284,9 @@ export default function App() {
         <Route path="/ma-vie-spirituelle" element={<RequireAuth module="spiritual" requireComplete memberSpace><MySpiritual /></RequireAuth>} />
         <Route path="/ma-fiche" element={<RequireAuth requireComplete memberSpace><MyFiss /></RequireAuth>} />
         <Route path="/meditation" element={<RequireAuth module="meditation" requireComplete memberSpace><MyMeditation /></RequireAuth>} />
+        <Route path="/mes-cultes" element={<RequireAuth module="cultes" requireComplete memberSpace><MyCultes /></RequireAuth>} />
+        <Route path="/formation" element={<RequireAuth module="formations" requireComplete memberSpace><MyFormation /></RequireAuth>} />
+        <Route path="/mes-cultes/:id" element={<RequireAuth module="cultes" requireComplete memberSpace><CulteDetail /></RequireAuth>} />
         <Route path="/mes-resolutions" element={<RequireAuth module="resolutions" requireComplete memberSpace><MyResolutions /></RequireAuth>} />
         <Route path="/mes-resolutions/ressource/:id" element={<RequireAuth module="resolutions" requireComplete memberSpace><ResourceVideo /></RequireAuth>} />
         <Route path="/mon-devoir" element={<RequireAuth module="assignments" requireComplete memberSpace><MyAssignments /></RequireAuth>} />
@@ -316,6 +324,8 @@ export default function App() {
         <Route path="/admin/ressources" element={<RequireAuth requireComplete anyPermission={['resources.view']}><Resources /></RequireAuth>} />
         <Route path="/admin/reglages" element={<RequireAuth requireComplete anyPermission={['settings.manage']}><Settings /></RequireAuth>} />
         <Route path="/admin/notifications" element={<RequireAuth requireComplete platformManager><NotificationCenter /></RequireAuth>} />
+        <Route path="/admin/cultes" element={<RequireAuth module="cultes" requireComplete platformManager><AdminCultes /></RequireAuth>} />
+        <Route path="/admin/formations" element={<RequireAuth module="formations" requireComplete anyPermission={['formations.view']}><AdminFormations /></RequireAuth>} />
         <Route path="/admin/apparence" element={<RequireAuth requireComplete anyPermission={['settings.manage']}><AppearancePage /></RequireAuth>} />
         <Route path="/admin/gestion" element={<RequireAuth requireComplete anyPermission={['platform.manage']}><PlatformHome /></RequireAuth>} />
         <Route path="/admin/comptes" element={<RequireAuth requireComplete anyPermission={['accounts.view']}><Accounts /></RequireAuth>} />

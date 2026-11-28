@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { api, ApiError } from '../api/client'
 import type { AuditEntry, FamilyOverview, MemberExerciseItem, ProfileCompletion } from '../types'
 import { MARITAL_LABEL } from '../utils/french'
+import { Icon } from './Icon'
 import { LoadError } from './LoadError'
 
 /** Completion du profil vue par un responsable : pourcentage et champs manquants. */
@@ -111,7 +112,7 @@ export function MemberFissHistory({ userId }: { userId: string }) {
 const EXERCISE_STATUS: Record<string, string> = { done: 'Terminé', in_progress: 'En cours', todo: 'Pas commencé' }
 
 /** Exercices adresses au membre (30 derniers) : statut, avancement de la video, reponse ecrite. */
-export function MemberExercises({ userId }: { userId: string }) {
+export function MemberExercises({ userId, canSend }: { userId: string; canSend?: boolean }) {
   const [data, setData] = useState<{ exercises: MemberExerciseItem[]; summary: { total: number; done: number } } | null>(null)
   const [error, setError] = useState('')
   const [open, setOpen] = useState(false)
@@ -133,6 +134,12 @@ export function MemberExercises({ userId }: { userId: string }) {
       <button className="panel-head panel-toggle" onClick={toggle} aria-expanded={open}>
         <h3>Exercices{data ? <span className="count-soft"> {data.summary.done}/{data.summary.total}</span> : null}</h3><span aria-hidden>{open ? '▴' : '▾'}</span>
       </button>
+      {/* Exercice individuel : pasteurs, patriarche et AP de sa tribu (le serveur decide). */}
+      {canSend && (
+        <Link className="btn btn-ghost small member-ex-send" to={`/admin/exercices?nouveau=1&membre=${userId}`}>
+          <Icon name="plus" size={15} />Lui envoyer un exercice
+        </Link>
+      )}
       {open && (error ? <LoadError message={error} onRetry={fetchExercises} compact /> : data === null ? <span className="spinner" /> : data.exercises.length === 0 ? (
         <p className="helper">Aucun exercice ne lui a encore été donné.</p>
       ) : (
@@ -142,7 +149,7 @@ export function MemberExercises({ userId }: { userId: string }) {
               <div className="member-ex-line">
                 <span className="member-ex-text">
                   <strong>{e.title}</strong>
-                  <small>{e.type_label} · {new Date(e.created_at).toLocaleDateString('fr-CA', { day: 'numeric', month: 'short', year: 'numeric' })}{e.is_closed ? ' · fermé' : ''}</small>
+                  <small>{e.type_label}{e.is_personal ? ' · personnel' : ''} · {new Date(e.created_at).toLocaleDateString('fr-CA', { day: 'numeric', month: 'short', year: 'numeric' })}{e.is_closed ? ' · fermé' : ''}</small>
                 </span>
                 <span className={`exercise-badge ${e.status}`}>{EXERCISE_STATUS[e.status]}{e.is_video && e.status !== 'done' && e.percent > 0 ? ` · ${e.percent} %` : ''}</span>
               </div>

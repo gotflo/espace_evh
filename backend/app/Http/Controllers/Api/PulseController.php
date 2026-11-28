@@ -71,6 +71,10 @@ class PulseController extends Controller
         'verses' => ['dashboard_verses'],
         // Reglages de la plateforme (modules actives...) : l'application se met a jour chez chacun.
         'settings' => ['platform_settings'],
+        // Mes cultes : un nouveau culte, un direct qui commence ou finit, un choix du compte de gestion.
+        'cultes' => ['worship_videos'],
+        // Ecoles de formation : un membre qui s'inscrit apparait aussitot chez ses responsables.
+        'formations' => ['member_formations'],
         // Rendez-vous : un creneau pris ou libere se voit aussitot chez le protocole et chez les membres.
         'appointments' => ['appointments', 'appointment_windows', 'appointment_blocks', 'appointment_settings'],
     ];

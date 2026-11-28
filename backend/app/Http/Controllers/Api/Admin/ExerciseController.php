@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Exercise;
 use App\Models\ExerciseResponse;
 use App\Models\ExerciseVideoView;
+use App\Models\Profile;
 use App\Models\User;
 use App\Services\ExerciseProgress;
 use App\Services\Notifier;
@@ -77,6 +78,7 @@ class ExerciseController extends Controller
                     'type_label' => self::TYPES[$e->type] ?? $e->type,
                     'target' => $e->audienceLabel(),
                     'scopes' => $e->audienceList(),
+                    'is_personal' => $e->isPersonal(),
                     'video' => $e->videoPayload(),
                     'requires_response' => $e->needsResponse(),
                     'due_date' => $e->due_date?->toDateString(),
@@ -123,7 +125,10 @@ class ExerciseController extends Controller
                     ->whereColumn('ps.scopable_id', 'exercises.id')->where('ps.scopable_type', Exercise::SCOPABLE_TYPE)
                     ->where(fn ($x) => $x->where(fn ($t) => $t->where('ps.scope_type', 'tribe')->whereIn('ps.scope_id', $tribes ?: [0]))
                         ->orWhere(fn ($g) => $g->where('ps.scope_type', 'gem')->whereIn('ps.scope_id', $gems ?: [0]))
-                        ->orWhere(fn ($d) => $d->where('ps.scope_type', 'department')->whereIn('ps.scope_id', $depts ?: [0]))));
+                        ->orWhere(fn ($d) => $d->where('ps.scope_type', 'department')->whereIn('ps.scope_id', $depts ?: [0]))
+                        // Exercice individuel d'un membre de ses tribus.
+                        ->orWhere(fn ($m) => $m->where('ps.scope_type', 'member')
+                            ->whereIn('ps.scope_id', Profile::query()->select('user_id')->whereIn('tribe_id', $tribes ?: [0])))));
         });
     }
 
@@ -232,14 +237,20 @@ class ExerciseController extends Controller
         $tribes = array_filter([(int) $profile?->tribe_id]);
         $gems = array_filter([(int) $profile?->gem_id]);
         $depts = $profile ? $profile->departments->pluck('id')->map(fn ($id) => (int) $id)->all() : [];
+        // Exercices individuels de ce membre : vus par les pasteurs et les responsables de sa tribu (pas par son
+        // Garde), et par leur auteur.
+        $personal = $viewer->isChurchWideFor(self::VIEW_RESPONSES)
+            || in_array((int) $profile?->tribe_id, $viewer->scopesFor(self::VIEW_RESPONSES)['tribe'], true);
         $exercises = Exercise::where('is_active', true)->where(fn ($q) => $q->whereNull('created_by')->orWhere('created_by', '!=', $member->id))
             ->whereExists(fn ($s) => $s->selectRaw('1')->from('publication_scopes as ps')
                 ->whereColumn('ps.scopable_id', 'exercises.id')->where('ps.scopable_type', Exercise::SCOPABLE_TYPE)
                 ->where(fn ($x) => $x->where('ps.scope_type', 'church')
                     ->orWhere(fn ($t) => $t->where('ps.scope_type', 'tribe')->whereIn('ps.scope_id', $tribes ?: [0]))
                     ->orWhere(fn ($g) => $g->where('ps.scope_type', 'gem')->whereIn('ps.scope_id', $gems ?: [0]))
-                    ->orWhere(fn ($d) => $d->where('ps.scope_type', 'department')->whereIn('ps.scope_id', $depts ?: [0]))))
-            ->latest()->latest('id')->limit(30)->get();
+                    ->orWhere(fn ($d) => $d->where('ps.scope_type', 'department')->whereIn('ps.scope_id', $depts ?: [0]))
+                    ->orWhere(fn ($m) => $m->where('ps.scope_type', 'member')->where('ps.scope_id', $member->id)
+                        ->when(! $personal, fn ($w) => $w->where('exercises.created_by', $viewer->id)))))
+            ->with('scopes')->latest()->latest('id')->limit(30)->get();
         $views = ExerciseVideoView::where('user_id', $member->id)->whereIn('exercise_id', $exercises->pluck('id'))->get()->keyBy('exercise_id');
         $responses = ExerciseResponse::where('user_id', $member->id)->whereIn('exercise_id', $exercises->pluck('id'))->get()->keyBy('exercise_id');
 
@@ -251,6 +262,7 @@ class ExerciseController extends Controller
                 'id' => $e->id,
                 'title' => $e->title,
                 'type_label' => self::TYPES[$e->type] ?? $e->type,
+                'is_personal' => $e->isPersonal(),
                 'closes_at' => $e->closes_at?->toIso8601String(),
                 'is_closed' => $e->isClosed(),
                 'status' => ExerciseProgress::status($e, $view, $response),
@@ -308,7 +320,11 @@ class ExerciseController extends Controller
             'requires_response' => ['nullable', 'boolean'],
             'closes_at' => ['nullable', 'date', 'after:now'],
             'due_date' => ['nullable', 'date', 'after_or_equal:today'],
+            // Exercice individuel : un ou plusieurs membres choisis un par un (a la place des groupes).
+            'members' => ['nullable', 'array', 'max:30'],
+            'members.*' => ['integer', 'distinct'],
         ], [
+            'members.max' => 'Choisissez au plus 30 membres ; pour plus, choisissez un groupe.',
             'content.required_unless' => 'La consigne est obligatoire.',
             'video_url.required_if' => 'Collez le lien de la vidéo YouTube.',
             'closes_at.after' => 'La date limite doit être dans le futur.',
@@ -327,7 +343,9 @@ class ExerciseController extends Controller
             : (! empty($data['due_date']) ? Carbon::parse($data['due_date'])->setTime(23, 59) : null);
 
         $author = $request->user();
-        $scopes = Audience::resolve($author, Audience::fromRequest($request), 'exercises.create');
+        $scopes = ! empty($data['members'])
+            ? Audience::resolveMembers($author, $data['members'], 'exercises.create')
+            : Audience::resolve($author, Audience::fromRequest($request), 'exercises.create');
         $attributes = [
             'title' => $data['title'],
             'content' => (string) ($data['content'] ?? ''),
@@ -356,7 +374,51 @@ class ExerciseController extends Controller
         Notifier::send($audience, 'task', self::announceTitle($exercise), self::announceBody($exercise),
             '/exercices/'.$exercise->id, ['exercise_id' => $exercise->id]);
 
-        return response()->json(['message' => 'Exercice publié ('.count($audience).' fidèle(s) prévenu(s)).', 'id' => $exercise->id], 201);
+        $names = $exercise->memberNames();
+
+        return response()->json(['message' => $names && count($names) <= 3
+            ? 'Exercice envoyé à '.implode(', ', $names).'.'
+            : 'Exercice publié ('.count($audience).' fidèle(s) prévenu(s)).', 'id' => $exercise->id], 201);
+    }
+
+    /**
+     * Membres a qui l'utilisateur peut envoyer un exercice individuel : recherche par nom (2 lettres au moins), ou
+     * par identifiants (membre choisi depuis sa fiche). Ni telephone ni courriel.
+     */
+    public function recipients(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        $data = $request->validate([
+            'q' => ['nullable', 'string', 'max:80'],
+            'ids' => ['nullable', 'array', 'max:30'],
+            'ids.*' => ['integer'],
+        ]);
+        abort_unless(Audience::canPickMembers($user), 403, 'Vous ne pouvez pas envoyer un exercice à un membre précis.');
+        $query = Audience::memberTargets($user)->with('tribe:id,name', 'gem:id,name');
+        if (! empty($data['ids'])) {
+            $query->whereIn('profiles.user_id', $data['ids']);
+        } else {
+            $terms = array_filter(preg_split('/\s+/', mb_strtolower(trim((string) ($data['q'] ?? '')))));
+            if (mb_strlen(implode('', $terms)) < 2) {
+                return response()->json(['results' => []]);
+            }
+            foreach ($terms as $t) {
+                $pattern = '%'.Like::escape($t).'%';
+                $query->where(function ($x) use ($pattern) {
+                    Like::where($x, 'LOWER(profiles.first_name)', $pattern);
+                    Like::where($x, 'LOWER(profiles.last_name)', $pattern, 'or');
+                });
+            }
+        }
+        $results = $query->orderBy('first_name')->orderBy('last_name')->limit(20)->get()->map(fn (Profile $p) => [
+            'user_id' => (int) $p->user_id,
+            'full_name' => $p->full_name,
+            'tribe' => $p->tribe?->name,
+            'gem' => $p->gem?->name,
+            'photo_url' => $p->photo_url,
+        ])->values();
+
+        return response()->json(['results' => $results]);
     }
 
     public function destroy(Request $request, Exercise $exercise): JsonResponse

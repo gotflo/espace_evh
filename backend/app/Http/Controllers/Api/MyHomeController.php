@@ -31,12 +31,14 @@ class MyHomeController extends Controller
         '/me/announcements' => [MyAnnouncementController::class, 'index'],
         '/me/exercises' => [MyExerciseController::class, 'index'],
         '/calendar' => [CalendarController::class, 'index'],
+        '/me/cultes/latest' => [MyCulteController::class, 'latest'],
     ];
 
     /** Lectures appartenant a un module activable (Reglages > Modules). */
     private const MODULES = [
         '/me/exercises' => 'exercises', '/me/resolutions' => 'resolutions', '/me/assignments' => 'assignments',
         '/me/vertumetre' => 'vertumetre', '/me/appointments' => 'appointments', '/me/spiritual' => 'spiritual',
+        '/me/cultes/latest' => 'cultes',
     ];
 
     public function __invoke(Request $request): JsonResponse

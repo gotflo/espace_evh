@@ -9,11 +9,12 @@ import { api, auth } from '../api/client'
 export interface WatchResult { percent: number; video_completed: boolean; status: string }
 
 /** Ce qui est lu : un exercice video, un devoir (video ou audio) ou une ressource video des RM. */
-export interface PlaybackTarget { kind: 'exercise' | 'assignment' | 'resource'; id: number }
+export interface PlaybackTarget { kind: 'exercise' | 'assignment' | 'resource' | 'culte'; id: number }
 
 /** Adresse de l'API qui recoit les passages lus. */
 const progressPath = (t: PlaybackTarget) => (t.kind === 'exercise' ? `/me/exercises/${t.id}/progress`
-  : t.kind === 'resource' ? `/me/resources/${t.id}/progress` : `/me/assignments/${t.id}/progress`)
+  : t.kind === 'resource' ? `/me/resources/${t.id}/progress`
+    : t.kind === 'culte' ? `/me/cultes/videos/${t.id}/progress` : `/me/assignments/${t.id}/progress`)
 
 /** Ce que le lecteur sait dire de la lecture en cours. */
 export interface PlaybackSource { time(): number; duration(): number; rate(): number }

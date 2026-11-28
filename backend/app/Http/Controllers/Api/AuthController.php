@@ -421,7 +421,9 @@ class AuthController extends Controller
         return [
             // Derniere visite AVANT celle-ci (mise a jour apres la reponse) : sert a l'accueil
             // « Content de vous revoir » avec les nouveautes depuis cette date.
-            'user' => $user->only(['id', 'phone']) + ['last_seen_at' => $user->last_seen_at?->toIso8601String()],
+            'user' => $user->only(['id', 'phone']) + ['last_seen_at' => $user->last_seen_at?->toIso8601String(),
+                // Derniere presentation des nouveautes vue (accueil) : elle ne revient pas.
+                'whats_new_seen' => $user->whats_new_seen],
             'profile' => $user->profile,
             // Son GEM et son Garde (nom et photo seulement), affiches dans Mon profil et l'accueil.
             'gem' => $this->myGem($user->profile),

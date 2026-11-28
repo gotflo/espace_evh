@@ -121,6 +121,12 @@ class User extends Authenticatable
         return $this->hasOne(Profile::class);
     }
 
+    /** Ecoles de formation que le membre declare suivre. */
+    public function formations(): HasMany
+    {
+        return $this->hasMany(MemberFormation::class)->orderBy('id');
+    }
+
     /** Profil spirituel du fidele (conversion, baptemes, dons, priere...). */
     public function spiritualProfile(): HasOne
     {

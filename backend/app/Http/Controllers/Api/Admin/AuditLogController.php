@@ -93,6 +93,8 @@ class AuditLogController extends Controller
         'leader_report.exported' => 'Rapport mensuel exporté (PDF)',
         'gem_report.submitted' => 'Rapport de GEM envoyé',
         'chat.message_reported' => 'Message du chat signalé',
+        'cultes.decision' => 'Culte affiché ou masqué (Mes cultes)',
+        'cultes.manual_added' => 'Vidéo ajoutée à la main (Mes cultes)',
         'gem_report.updated' => 'Rapport de GEM corrigé',
         'verse.created' => 'Verset du tableau de bord ajouté',
         'verse.updated' => 'Verset du tableau de bord modifié',

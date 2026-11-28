@@ -15,8 +15,11 @@ class AudienceController extends Controller
         $user = $request->user();
         abort_unless($user->hasPermission('announcements.publish') || $user->hasPermission('events.manage') || $user->hasPermission('exercises.assign'), 403);
         // Destinataires pour CE type de publication : la portee du role qui donne ce droit, rien d'autre.
-        $permission = ['announcements' => 'announcements.publish', 'events' => 'events.manage', 'exercises' => 'exercises.create'][(string) $request->query('for')] ?? null;
+        $for = (string) $request->query('for');
+        $permission = ['announcements' => 'announcements.publish', 'events' => 'events.manage', 'exercises' => 'exercises.create'][$for] ?? null;
 
-        return response()->json(Audience::options($user, $permission));
+        // Exercices : peut-il aussi les envoyer a des membres precis (pasteurs, patriarche, AP) ?
+        return response()->json(Audience::options($user, $permission)
+            + ($for === 'exercises' ? ['members' => Audience::canPickMembers($user, 'exercises.create')] : []));
     }
 }

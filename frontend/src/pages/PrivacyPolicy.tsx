@@ -4,7 +4,7 @@ import { Brand } from '../components/Brand'
 import { APP_NAME } from '../config'
 
 /** Date de la derniere mise a jour de cette politique (a changer a chaque modification du texte). */
-const UPDATED = '8 novembre 2026'
+const UPDATED = '27 novembre 2026'
 
 /**
  * Politique de confidentialite (page publique « /confidentialite », liee depuis Parametres) : ce que l'application
@@ -38,6 +38,8 @@ export default function PrivacyPolicy() {
             <li><strong>Votre profil :</strong> nom, genre, jour et mois d’anniversaire, tribu, GEM, services, et ce que vous choisissez d’ajouter (photo, adresse courriel, situation familiale, liens de famille, vie spirituelle).</li>
             <li><strong>Votre suivi spirituel :</strong> ce que vous remplissez vous-même (fiche de santé spirituelle, Vertumètre, résolutions du mois, devoirs, exercices, méditations) et ce que vos responsables notent pour vous accompagner (présences, évaluations, journal de suivi).</li>
             <li><strong>Vos échanges :</strong> vos demandes (prière, question), vos rendez-vous et vos réponses aux événements.</li>
+            <li><strong>Mes cultes :</strong> les notes que vous écrivez sur les cultes, et l’endroit où vous vous êtes arrêté dans chaque vidéo (pour reprendre la lecture).</li>
+            <li><strong>Formation :</strong> les écoles de formation que vous déclarez suivre, et l’intitulé d’une autre formation si vous l’écrivez.</li>
             <li><strong>Le fonctionnement de l’application :</strong> votre dernière visite, les appareils sur lesquels vous avez accepté les notifications, et un journal des opérations importantes (qui a fait quoi, et quand) pour la sécurité.</li>
           </ul>
         </section>
@@ -59,6 +61,8 @@ export default function PrivacyPolicy() {
           </ul>
           <p><strong>Devoir (DS) :</strong> votre résumé et vos résolutions sont lus par les pasteurs, votre patriarche et l’Assistant Pasteur de votre tribu. Les « j’aime » et commentaires du pasteur sur votre devoir ne sont vus que de vous et de lui.</p>
           <p><strong>Chat des GEMs :</strong> seuls les participants d’une discussion lisent ses messages et ses photos (les membres de votre GEM pour la discussion de groupe, vous et l’autre personne pour une discussion privée). Ni vos responsables, ni les pasteurs, ni l’administration de la plateforme n’y ont accès ; le texte des messages est chiffré sur le serveur. Seule exception : un message que l’un des participants choisit de signaler est montré, lui seul, au Pasteur Résident.</p>
+          <p><strong>Formation :</strong> les écoles de formation que vous suivez sont vues par les pasteurs, ainsi que par le patriarche et l’Assistant Pasteur de votre tribu.</p>
+          <p><strong>Mes cultes :</strong> vos notes sur les cultes ne sont lues que par vous. Ni vos responsables, ni les pasteurs, ni l’administration de la plateforme n’y ont accès. Les vidéos sont celles de la chaîne de l’église, lues directement depuis cette chaîne.</p>
           <p>Les autres membres ne voient de vous que ce qui est utile à la vie de l’église (par exemple votre nom dans un service ou un événement, votre nom et votre photo pour les membres de votre GEM), jamais vos fiches ni votre suivi.</p>
         </section>
 

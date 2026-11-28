@@ -67,6 +67,8 @@ export interface User {
   phone: string
   /** Visite precedente (avant celle-ci) */
   last_seen_at?: string | null
+  /** Derniere presentation des nouveautes vue (accueil) */
+  whats_new_seen?: string | null
 }
 
 export type Activity = 'active' | 'inactive'
@@ -87,7 +89,7 @@ export interface Membership {
 
 /** Modules activables dans Gestion > Reglages. */
 export type ModuleName = 'vertumetre' | 'resolutions' | 'assignments' | 'exercises' | 'appointments' | 'spiritual'
-  | 'meditation' | 'contact' | 'verse' | 'guide' | 'gem_reports' | 'leader_reports' | 'chat'
+  | 'meditation' | 'contact' | 'verse' | 'guide' | 'gem_reports' | 'leader_reports' | 'chat' | 'cultes' | 'formations'
 export interface AppSettings { modules: Partial<Record<ModuleName, boolean>>; push_prompt_snooze_days: number }
 
 /** GEM du membre et son Garde (nom et photo seulement). */
@@ -250,6 +252,8 @@ export interface ExerciseListItem {
   type_label: string
   target: string
   scopes: AudienceScope[]
+  /** Envoye a des membres precis (exercice individuel). */
+  is_personal?: boolean
   video: ExerciseVideo | null
   requires_response: boolean
   due_date: string | null
@@ -278,6 +282,7 @@ export interface MemberExerciseItem {
   id: number
   title: string
   type_label: string
+  is_personal?: boolean
   closes_at: string | null
   is_closed: boolean
   status: ExerciseStatus
@@ -328,6 +333,8 @@ export interface MyExercise {
   title: string
   content: string
   type: string
+  /** Envoye a lui seul (ou a quelques membres choisis) par un responsable : « Pour vous ». */
+  is_personal?: boolean
   video: ExerciseVideo | null
   requires_response: boolean
   due_date: string | null
@@ -577,10 +584,14 @@ export interface MemberDetailData {
   abilities?: {
     evaluations_view: boolean; evaluations_manage: boolean; spiritual_record: boolean; exercises_view: boolean
     deletion: boolean; assign_roles: boolean
+    /** « Envoyer un exercice » a ce membre seul (pasteurs, patriarche et AP de sa tribu). */
+    exercise_individual?: boolean
   }
   can_view_fiss: boolean
   /** Fiches de meditation lisibles (patriarche de sa tribu, pasteurs). */
   can_view_meditations: boolean
+  /** Ecoles de formation suivies (null : pas visibles pour ce responsable, ou module coupe). */
+  formations?: FormationEntry[] | null
   led_departments: { id: number; name: string }[]
   roles: RoleAssignment[]
 }
@@ -733,14 +744,18 @@ export interface ServiceItem {
 }
 
 // ---------------------------------------------------------------- Portee de publication
-export type AudienceType = 'church' | 'tribe' | 'gem' | 'department'
+export type AudienceType = 'church' | 'tribe' | 'gem' | 'department' | 'member'
 export interface AudienceScope { type: AudienceType; id: number | null }
 export interface AudienceOptions {
   church: boolean
   tribes: { id: number; name: string }[]
   gems: { id: number; name: string; tribe_id: number }[]
   departments: { id: number; name: string }[]
+  /** Exercices : peut aussi les envoyer a des membres precis (pasteurs, patriarche, AP). */
+  members?: boolean
 }
+/** Membre qu'on peut viser seul (exercice individuel), sans coordonnees. */
+export interface ExerciseRecipient { user_id: number; full_name: string; tribe: string | null; gem: string | null; photo_url: string | null }
 
 // ---------------------------------------------------------------- Profil : completion et famille
 export interface ProfileCompletion {
@@ -1310,3 +1325,116 @@ export interface AdminAppointmentsData {
 export interface MeditationSummary { id: number; submitted_at: string }
 export type MeditationField = 'verse' | 'observation' | 'rhema' | 'action' | 'prayer'
 export type MeditationSheet = MeditationSummary & Record<MeditationField, string>
+
+// ---------------------------------------------------------------- Mes cultes
+
+/** Avancement d'un membre sur un culte (toutes ses parties). */
+export interface CulteWatch { percent: number; completed: boolean; resume: { part: number; at: number } | null }
+
+/** Un culte (sa premiere video et le nombre de parties d'un direct coupe), tel que le membre le voit. */
+export interface Culte {
+  id: number
+  youtube_id: string
+  date: string
+  started_at: string | null
+  theme: string
+  preacher: string | null
+  title: string
+  duration: number | null
+  parts: number
+  thumb: string | null
+  thumb_large: string | null
+  live: boolean
+  embeddable: boolean
+  series: { key: string; size: number; index: number } | null
+  watch: CulteWatch
+  has_note: boolean
+  new: boolean
+}
+
+export interface CultesData { cultes: Culte[]; live: Culte | null; notes_count: number }
+
+export interface CultePart {
+  id: number
+  youtube_id: string
+  number: number | null
+  duration: number | null
+  started_at: string | null
+  live: boolean
+  embeddable: boolean
+  thumb: string | null
+  watch: { percent: number; completed: boolean; resume_at: number }
+}
+
+export interface CulteNote { doc: import('./rich/doc').RichDoc; text: string; updated_at: string | null }
+
+export interface CulteDetailData {
+  culte: Culte & { withdrawn?: boolean }
+  parts: CultePart[]
+  series: { id: number; date: string; theme: string; thumb: string | null; completed: boolean; current: boolean }[]
+  note: CulteNote | null
+}
+
+export interface CulteNoteEntry extends CulteNote {
+  culte: { id: number; date: string; theme: string; preacher: string | null; thumb: string | null; withdrawn: boolean }
+}
+
+/** Compte de gestion : une video de la chaine et ce qu'en fait le tri automatique. */
+export interface CulteAdminVideo {
+  id: number
+  youtube_id: string
+  title: string
+  theme: string
+  preacher: string | null
+  date: string
+  started_at: string | null
+  duration: number | null
+  live: boolean
+  upcoming: boolean
+  was_live: boolean
+  available: boolean
+  source: 'channel' | 'manual'
+  decision: 'added' | 'hidden' | null
+  state: 'shown' | 'set_aside' | 'hidden'
+  reason: string | null
+  part: number | null
+  thumb: string | null
+}
+
+export interface CulteAdminStatus {
+  configured: boolean
+  channel: string
+  last: { at: string | null; ok: boolean; error: string | null } | null
+  sunday: string
+  other: string
+}
+
+// ---------------------------------------------------------------- Formation
+
+export type FormationSchool = 'eden' | 'academie' | 'porteur_de_vie' | 'autres'
+
+/** Une ecole suivie par un membre (« Autres » : avec son intitule). */
+export interface FormationEntry { school: FormationSchool; name: string; label: string | null; since: string | null }
+
+export interface MyFormationsData { schools: { key: FormationSchool; label: string }[]; mine: FormationEntry[] }
+
+export interface FormationMember {
+  user_id: number
+  name: string
+  photo_url: string | null
+  tribe: { id: number; name: string } | null
+  gem: string | null
+  entries: FormationEntry[]
+  can_open: boolean
+}
+
+export interface AdminFormationsData {
+  /** Tribus de la portee (patriarche, AP) ; null pour les pasteurs (toute l'eglise). */
+  scope: string[] | null
+  in_scope: number
+  enrolled: number
+  schools: { key: FormationSchool; label: string; count: number }[]
+  others: { label: string; count: number }[]
+  tribes: { id: number; name: string; members: number }[]
+  members: FormationMember[]
+}

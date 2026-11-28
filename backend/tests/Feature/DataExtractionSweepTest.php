@@ -11,6 +11,7 @@ use App\Models\Department;
 use App\Models\Evaluation;
 use App\Models\Gem;
 use App\Models\MeditationSheet;
+use App\Models\MemberFormation;
 use App\Models\MemberRequest;
 use App\Models\MonthlyResolution;
 use App\Models\Permission;
@@ -21,6 +22,8 @@ use App\Models\SpiritualHealthForm;
 use App\Models\Tribe;
 use App\Models\User;
 use App\Models\VertumetreForm;
+use App\Models\WorshipNote;
+use App\Models\WorshipVideo;
 use App\Services\ChatService;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -55,7 +58,7 @@ class DataExtractionSweepTest extends TestCase
     private const SECRETS = [
         'SECRET-FISS-1', 'SECRET-SUIVI-2', 'SECRET-NOTE-3', 'SECRET-DEMANDE-4', 'SECRET-MEDITATION-5',
         'SECRET-RM-6', 'SECRET-VERTU-7', 'SECRET-RDV-8', '+14185557777', 'victime@secret.test',
-        'SECRET-DEVOIR-9', 'SECRET-COMMENTAIRE-10', 'SECRET-CHAT-11',
+        'SECRET-DEVOIR-9', 'SECRET-COMMENTAIRE-10', 'SECRET-CHAT-11', 'SECRET-CULTE-12', 'SECRET-FORMATION-13',
     ];
 
     private int $n = 0;
@@ -149,6 +152,13 @@ class DataExtractionSweepTest extends TestCase
         $chat = ChatService::groupFor($silo);
         $message = ChatMessage::create(['conversation_id' => $chat->id, 'sender_id' => $victim->id, 'body' => 'SECRET-CHAT-11', 'client_id' => 'secret-0001', 'rev' => 1]);
         $chat->forceFill(['rev' => 1, 'last_message_id' => $message->id, 'last_message_at' => now()])->save();
+        // Formation suivie par la victime (« Autres ») : seuls ses pasteurs, son patriarche et son AP la voient.
+        MemberFormation::create(['user_id' => $victim->id, 'school' => 'autres', 'label' => 'SECRET-FORMATION-13']);
+        // Notes personnelles de la victime sur un culte (Mes cultes) : lues par elle seule, pasteurs compris.
+        $culte = WorshipVideo::create(['youtube_id' => 'RFOoItQG9Gg', 'title' => 'DEVENIR UN PORTEUR DE GLOIRE', 'theme' => 'DEVENIR UN PORTEUR DE GLOIRE',
+            'started_at' => now()->subDays(5), 'service_date' => '2026-11-01', 'duration_seconds' => 7200, 'was_live' => true]);
+        WorshipNote::create(['user_id' => $victim->id, 'worship_video_id' => $culte->id, 'body_text' => 'SECRET-CULTE-12',
+            'body' => ['type' => 'doc', 'content' => [['type' => 'paragraph', 'content' => [['type' => 'text', 'text' => 'SECRET-CULTE-12']]]]]]);
 
         $this->ids = [
             'user' => $victim->id, 'member' => $victim->id, 'tribe' => $levi->id, 'gem' => $silo->id, 'department' => $kitchen->id,
@@ -156,6 +166,7 @@ class DataExtractionSweepTest extends TestCase
             'evaluation' => $evaluation->id, 'entry' => $entry->id, 'form' => $fiss->id, 'fissForm' => $fiss->id,
             'appointment' => $appointment->id, 'resolution' => $rm->id, 'vertumetre' => $vertu->id,
             'assignment' => $devoir->id, 'response' => $answer->id, 'comment' => $comment->id, 'conversation' => $chat->id, 'message' => $message->id,
+            'id' => $culte->id, 'video' => $culte->id,
         ];
 
         // Les « attaquants » : aucun ne suit la victime (autre tribu, autre GEM, autre service), roles cumules compris.
@@ -195,10 +206,23 @@ class DataExtractionSweepTest extends TestCase
         }
         $this->assertSame([], $leaks, "Fuites :\n".implode("\n", $leaks));
 
+        // Mes cultes : meme ceux qui suivent la victime (son pasteur, son patriarche) ne lisent jamais ses notes.
+        foreach (['pasteur' => $pastor, 'son patriarche' => $author] as $label => $follower) {
+            Sanctum::actingAs($follower);
+            foreach ($routes as $uri) {
+                $response = $this->getJson($uri);
+                if ($response->getStatusCode() === 200 && str_contains($response->getContent(), 'SECRET-CULTE-12')) {
+                    $leaks[] = "{$label} : {$uri} laisse sortir la note de culte";
+                }
+            }
+        }
+        $this->assertSame([], $leaks, "Fuites :\n".implode("\n", $leaks));
+
         // Temoin : le test sait reconnaitre un secret. Le patriarche de la victime, lui, voit bien son suivi et sa FISS.
         Sanctum::actingAs($author);
         $this->assertStringContainsString('SECRET-SUIVI-2', $this->getJson("/api/admin/members/{$victim->id}/spiritual")->assertOk()->getContent());
         $this->assertStringContainsString('SECRET-FISS-1', $this->getJson("/api/admin/members/{$victim->id}/fiss")->assertOk()->getContent());
+        $this->assertStringContainsString('SECRET-FORMATION-13', $this->getJson('/api/admin/formations')->assertOk()->getContent());
         // Le patriarche lit le devoir, mais pas le commentaire du pasteur (choix du 18/11) ; la victime lit les deux et son chat.
         $ds = $this->getJson("/api/admin/members/{$victim->id}/assignments")->assertOk()->getContent();
         $this->assertStringContainsString('SECRET-DEVOIR-9', $ds);
@@ -206,6 +230,8 @@ class DataExtractionSweepTest extends TestCase
         Sanctum::actingAs($victim);
         $this->assertStringContainsString('SECRET-COMMENTAIRE-10', $this->getJson('/api/me/assignments')->assertOk()->getContent());
         $this->assertStringContainsString('SECRET-CHAT-11', $this->getJson("/api/me/chat/{$chat->id}")->assertOk()->getContent());
+        $this->assertStringContainsString('SECRET-CULTE-12', $this->getJson("/api/me/cultes/{$culte->id}")->assertOk()->getContent());
+        $this->assertStringContainsString('SECRET-CULTE-12', $this->getJson('/api/me/cultes/notes')->assertOk()->getContent());
     }
 
     public function test_without_a_session_every_non_public_address_refuses(): void

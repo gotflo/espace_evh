@@ -46,6 +46,9 @@ class PermissionCatalog
             'evaluations.manage' => ['Consulter et attribuer les notes des fidèles', 'manage', true],
             'fiss.review' => ['Valider ou refuser les demandes de modification (FISS, Vertumètre)', 'validate', true],
         ]],
+        'formations' => ['Écoles de formation', [
+            'formations.view' => ['Voir les membres inscrits dans chaque école de formation (sa tribu ; toute l’église pour les pasteurs)', 'view_others', true],
+        ]],
         'presences' => ['Présences', [
             'attendance.view' => ['Consulter les présences', 'view_others', true],
             'attendance.record' => ['Faire l’appel (enregistrer les présences)', 'create', true],

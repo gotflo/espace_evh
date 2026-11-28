@@ -8,7 +8,7 @@ import { setUnread } from './notifications'
 import { setChatUnread } from './chat/chat'
 import { accountOpen } from './utils/accountOpen'
 
-export type PulseKey = 'announcements' | 'events' | 'exercises' | 'requests' | 'members' | 'validations' | 'fiss' | 'attendance' | 'leader_reports' | 'gem_reports' | 'resolutions' | 'assignments' | 'appointments' | 'services' | 'verses' | 'settings' | 'unread' | 'mine'
+export type PulseKey = 'announcements' | 'events' | 'exercises' | 'requests' | 'members' | 'validations' | 'fiss' | 'attendance' | 'leader_reports' | 'gem_reports' | 'resolutions' | 'assignments' | 'appointments' | 'services' | 'verses' | 'settings' | 'cultes' | 'formations' | 'unread' | 'mine'
 
 type Versions = Partial<Record<PulseKey, string>>
 type Listener = (v: Versions) => void

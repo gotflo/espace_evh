@@ -33,6 +33,7 @@ use App\Services\ReportService;
 use App\Services\TribeChangeService;
 use App\Services\VertumetreService;
 use App\Services\WelcomeBackService;
+use App\Services\WorshipSync;
 use App\Support\Audience;
 use App\Support\Audit;
 use App\Support\Blessings;
@@ -59,7 +60,7 @@ class AutomationTick extends Command
     /** Cle de cache du dernier passage complet (heure, duree, resultat de chaque etape). */
     public const STATUS_KEY = 'automation:last-run';
 
-    protected $signature = 'app:tick {--only= : activity | event-reminders | service-digest | birthdays | weddings | tasks | fiss | vertumetre | profiles | email-invites | monthly-report | leader-reports | gem-reports | resolutions | assignments | appointments | followups | service-joins | rm-renew | absences | tribe-changes | scheduled-notifications | push-outbox | send-outbox | prune}';
+    protected $signature = 'app:tick {--only= : activity | event-reminders | service-digest | birthdays | weddings | tasks | fiss | vertumetre | profiles | email-invites | monthly-report | leader-reports | gem-reports | resolutions | assignments | appointments | followups | service-joins | rm-renew | absences | tribe-changes | cultes | scheduled-notifications | push-outbox | send-outbox | prune}';
 
     protected $description = 'Activité des membres, rappels, anniversaires, FISS, profils, relances et nettoyage.';
 
@@ -96,6 +97,9 @@ class AutomationTick extends Command
             'absences' => fn () => $this->absences(),
             // Changements de tribu : rattrapage des validations completes, et courriel aux valideurs qui ne l'ont pas recu.
             'tribe-changes' => fn () => TribeChangeService::completeApproved() + TribeChangeService::mailPendingApprovers(),
+            // Mes cultes : chaine YouTube de l'eglise relue toutes les heures (toutes les 5 min le dimanche matin
+            // et pendant un direct). Aucune notification.
+            'cultes' => fn () => WorshipSync::tick(),
             // Secours de app:push-outbox : aucun push ne reste bloque si seule cette tache tourne.
             // Notifications personnalisees programmees dans le centre de notifications (jamais suspendues).
             'scheduled-notifications' => fn () => NotificationCenter::sendDue(),

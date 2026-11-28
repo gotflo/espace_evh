@@ -42,6 +42,10 @@ class PlatformSettings
                 'help' => 'Journal personnel du membre (témoignages, étapes de la foi).'],
             'module.meditation' => ['type' => 'bool', 'default' => true, 'label' => 'Méditation',
                 'help' => 'Fiches de méditation des membres, lues par leur patriarche et les pasteurs.'],
+            'module.formations' => ['type' => 'bool', 'default' => true, 'label' => 'Formation',
+                'help' => 'Les écoles de formation suivies par les membres (Eden, Académie, Porteur de vie, autres), vues par les pasteurs, le patriarche et l’AP de la tribu.'],
+            'module.cultes' => ['type' => 'bool', 'default' => true, 'label' => 'Mes cultes',
+                'help' => 'Les cultes du dimanche de la chaîne YouTube de l’église, avec les notes personnelles de chaque membre (lues par lui seul).'],
             'module.chat' => ['type' => 'bool', 'default' => true, 'label' => 'Chat des GEMs',
                 'help' => 'Discussion de groupe de chaque GEM et messages privés entre ses membres. Seuls les participants lisent les messages.'],
             'module.contact' => ['type' => 'bool', 'default' => true, 'label' => 'Nous contacter',
@@ -151,6 +155,7 @@ class PlatformSettings
         'appointments' => 'module.appointments',
         'gem-reports' => 'module.gem_reports',
         'leader-reports' => 'module.leader_reports',
+        'cultes' => 'module.cultes',
     ];
 
     /** @return array<string, array<string, mixed>> */

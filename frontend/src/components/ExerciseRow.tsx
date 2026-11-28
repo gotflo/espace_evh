@@ -12,7 +12,7 @@ export function ExerciseRow({ ex }: { ex: MyExercise }) {
         : <span className="exercise-thumb exercise-thumb-icon"><Icon name="book" size={22} /></span>}
       <span className="exercise-row-main">
         <strong>{ex.title}</strong>
-        <small>{ex.video ? (ex.requires_response ? 'Vidéo + réponse' : 'Vidéo à regarder') : 'Exercice à rendre'}{deadline ? ` · ${deadline}` : ''}</small>
+        <small>{ex.is_personal && <span className="ex-personal">Pour vous</span>}{ex.video ? (ex.requires_response ? 'Vidéo + réponse' : 'Vidéo à regarder') : 'Exercice à rendre'}{deadline ? ` · ${deadline}` : ''}</small>
         {ex.video && !ex.completed && !ex.is_closed && ex.percent > 0 && (
           <span className="mini-progress"><span style={{ width: `${ex.percent}%` }} /></span>
         )}

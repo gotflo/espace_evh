@@ -19,7 +19,7 @@ class MyExerciseController extends Controller
     public function index(Request $request): JsonResponse
     {
         $user = $request->user();
-        $exercises = CalendarService::exercisesFor($user)->latest()->limit(100)->get();
+        $exercises = CalendarService::exercisesFor($user)->with('scopes')->latest()->limit(100)->get();
         $ids = $exercises->pluck('id');
         $responses = ExerciseResponse::where('user_id', $user->id)->whereIn('exercise_id', $ids)->get()->keyBy('exercise_id');
         $views = ExerciseVideoView::where('user_id', $user->id)->whereIn('exercise_id', $ids)->get()->keyBy('exercise_id');
@@ -107,6 +107,8 @@ class MyExerciseController extends Controller
             'title' => $e->title,
             'content' => $e->content,
             'type' => $e->type,
+            // Envoye a lui seul (ou a quelques membres choisis) par un responsable : « Pour vous ».
+            'is_personal' => $e->isPersonal(),
             'video' => $e->videoPayload(),
             'requires_response' => $e->needsResponse(),
             'due_date' => $e->due_date?->toDateString(),

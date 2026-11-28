@@ -298,6 +298,27 @@ export const GUIDE_CHAPTERS: GuideChapter[] = [
         link: { to: '/meditation', label: 'Ouvrir Méditation' },
       },
       {
+        id: 'mes-cultes', title: 'Mes cultes', module: 'cultes',
+        intro: 'Les cultes du dimanche de la chaîne de l’église arrivent seuls, du plus récent au plus ancien.',
+        steps: [
+          { title: 'Regarder', text: 'Dans l’application (la lecture reprend où vous vous étiez arrêté) ou sur YouTube. Un direct coupé est rassemblé en parties.' },
+          { title: 'Prendre vos notes', text: '« Mes notes » sous la vidéo, même pendant le culte : elles s’enregistrent toutes seules. « Modèle » propose trois rubriques.' },
+          { title: 'Retrouver', text: 'Recherche par thème ou prédicateur, « Séries » pour les dimanches d’un même thème, « Mes notes » pour relire vos résumés.' },
+        ],
+        privacy: 'Vos notes sur les cultes ne sont lues que par vous : ni vos responsables, ni les pasteurs.',
+        link: { to: '/mes-cultes', label: 'Ouvrir Mes cultes' },
+      },
+      {
+        id: 'formation', title: 'Formation', module: 'formations',
+        intro: 'Indiquez les écoles de formation que vous suivez : Eden, Académie, Porteur de vie, ou une autre.',
+        steps: [
+          { title: 'Choisir', text: 'Touchez une ou plusieurs écoles ; « Autres » vous demande l’intitulé de la formation.' },
+          { title: 'Enregistrer', text: 'Touchez « Enregistrer ». Vous pouvez revenir changer vos choix quand vous voulez.' },
+        ],
+        privacy: 'Vos pasteurs, ainsi que le patriarche et l’AP de votre tribu, voient les formations que vous suivez.',
+        link: { to: '/formation', label: 'Ouvrir Formation' },
+      },
+      {
         id: 'vie-spirituelle', title: 'Ma vie spirituelle', module: 'spiritual',
         shots: [
           { name: 'fidele-vie-indicateurs', caption: 'Vos indicateurs' },

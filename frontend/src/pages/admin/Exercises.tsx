@@ -3,8 +3,9 @@ import { useSearchParams } from 'react-router-dom'
 import { api, ApiError, peek } from '../../api/client'
 import { useAuth } from '../../auth/AuthContext'
 import { AppLayout } from '../../components/AppLayout'
-import { AudiencePicker } from '../../components/AudiencePicker'
-import type { AudienceScope, ExerciseListItem, ExerciseStatus, ExerciseTracking } from '../../types'
+import { AudiencePicker, useAudienceOptions } from '../../components/AudiencePicker'
+import { MemberRecipients } from '../../components/MemberRecipients'
+import type { AudienceScope, ExerciseListItem, ExerciseRecipient, ExerciseStatus, ExerciseTracking } from '../../types'
 import { deadlineLabel } from '../../utils/exercises'
 import { localIso } from '../../utils/events'
 import { isYouTubeLink, useYouTubePreview } from '../../utils/youtubePreview'
@@ -139,8 +140,23 @@ function Tracking({ id, onBack }: { id: number; onBack: () => void }) {
 
 // ---------------------------------------------------------------- Formulaire de creation
 
-function NewExercise({ onDone, onCancel }: { onDone: () => void; onCancel: () => void }) {
+function NewExercise({ onDone, onCancel, memberId }: { onDone: () => void; onCancel: () => void; memberId?: number | null }) {
   const inWeek = new Date(); inWeek.setDate(inWeek.getDate() + 7) // jours de calendrier (changement d'heure)
+  // Destinataires : des groupes, ou des membres precis (pasteurs, patriarche, AP ; pas le Garde).
+  const opts = useAudienceOptions('exercises')
+  const canPickMembers = !!opts?.members
+  const [mode, setMode] = useState<'groups' | 'members'>(memberId ? 'members' : 'groups')
+  const [members, setMembers] = useState<ExerciseRecipient[]>([])
+  // Ouvert depuis la fiche d'un membre (« Envoyer un exercice ») : ce membre est deja choisi.
+  useEffect(() => {
+    if (!memberId || !canPickMembers) return
+    let alive = true
+    api<{ results: ExerciseRecipient[] }>(`/admin/exercises/recipients?ids[]=${memberId}`, { toast: false })
+      .then((r) => { if (alive && r.results[0]) setMembers((prev) => (prev.some((m) => m.user_id === memberId) ? prev : [r.results[0], ...prev])) })
+      .catch(() => {})
+    return () => { alive = false }
+  }, [memberId, canPickMembers])
+  const personal = canPickMembers && mode === 'members'
   const [kind, setKind] = useState<'video' | 'written'>('video')
   const [url, setUrl] = useState('')
   const [title, setTitle] = useState('')
@@ -165,7 +181,7 @@ function NewExercise({ onDone, onCancel }: { onDone: () => void; onCancel: () =>
 
   const closesAt = date ? `${date}T${time || '23:59'}` : null
   const pastDeadline = closesAt !== null && new Date(closesAt).getTime() <= Date.now()
-  const valid = title.trim() && scopes.length > 0 && !pastDeadline
+  const valid = title.trim() && (personal ? members.length > 0 : scopes.length > 0) && !pastDeadline
     && (kind === 'video' ? preview !== null : content.trim().length > 0)
 
   async function publish() {
@@ -174,7 +190,8 @@ function NewExercise({ onDone, onCancel }: { onDone: () => void; onCancel: () =>
       await api('/admin/exercises', {
         method: 'POST',
         body: {
-          title: title.trim(), content: content.trim() || null, scopes,
+          title: title.trim(), content: content.trim() || null,
+          ...(personal ? { members: members.map((m) => m.user_id) } : { scopes }),
           type: kind === 'video' ? 'video' : writtenType,
           video_url: kind === 'video' ? url.trim() : null,
           requires_response: kind === 'video' ? requiresResponse : true,
@@ -264,10 +281,27 @@ function NewExercise({ onDone, onCancel }: { onDone: () => void; onCancel: () =>
         {pastDeadline && <p className="helper editor-error">La date limite doit être dans le futur.</p>}
       </div>
 
-      <AudiencePicker kind="exercises" value={scopes} onChange={setScopes} />
+      {!opts ? (
+        <div className="field"><label>Destinataires</label><div className="skeleton" style={{ height: 46 }} /></div>
+      ) : canPickMembers ? (
+        <div className="field audience">
+          <label>Destinataires</label>
+          <div className="seg small" role="radiogroup" aria-label="Destinataires">
+            <button type="button" role="radio" aria-checked={!personal} className={!personal ? 'on' : ''} onClick={() => setMode('groups')}>Des groupes</button>
+            <button type="button" role="radio" aria-checked={personal} className={personal ? 'on' : ''} onClick={() => setMode('members')}>Des membres précis</button>
+          </div>
+          {personal
+            ? <MemberRecipients value={members} onChange={setMembers} churchWide={opts.church} />
+            : <AudiencePicker kind="exercises" value={scopes} onChange={setScopes} nested />}
+        </div>
+      ) : (
+        <AudiencePicker kind="exercises" value={scopes} onChange={setScopes} />
+      )}
 
       <button className="btn btn-primary mt" disabled={busy || !valid} onClick={publish}>
-        {busy ? <span className="spinner" /> : "Publier et prévenir les fidèles"}
+        {busy ? <span className="spinner" /> : personal
+          ? (members.length > 1 ? `Envoyer à ces ${members.length} membres` : 'Envoyer à ce membre')
+          : 'Publier et prévenir les fidèles'}
       </button>
     </section>
   )
@@ -295,7 +329,15 @@ export default function Exercises() {
   const [status, setStatus] = useState<StatusFilter>('all')
   const [mine, setMine] = useState(false)
   const [q, setQ] = useState('')
-  const [creating, setCreating] = useState(false)
+  // « Envoyer un exercice » depuis la fiche d'un membre : /admin/exercices?nouveau=1&membre=ID.
+  const [creating, setCreating] = useState(() => params.get('nouveau') === '1')
+  const startMember = Number(params.get('membre')) || null
+  const stopCreating = () => {
+    setCreating(false)
+    if (params.has('nouveau') || params.has('membre')) {
+      setParams((p) => { const n = new URLSearchParams(p); n.delete('nouveau'); n.delete('membre'); return n }, { replace: true })
+    }
+  }
   const [removing, setRemoving] = useState<ExerciseListItem | null>(null)
   // Creer ; lire les reponses de chaque membre (le compte de gestion ne voit que l'avancement global).
   const { hasPermission } = useAuth()
@@ -347,7 +389,7 @@ export default function Exercises() {
     <AppLayout title="Exercices" subtitle="Historique et suivi des exercices"
       actions={!creating && canCreate ? <button className="btn btn-primary small" onClick={() => setCreating(true)}>+ Nouvel exercice</button> : undefined}>
       {creating && canCreate ? (
-        <NewExercise onCancel={() => setCreating(false)} onDone={() => { setCreating(false); load() }} />
+        <NewExercise memberId={startMember} onCancel={stopCreating} onDone={() => { stopCreating(); load() }} />
       ) : (
         <>
           <div className="members-filters ex-filters">

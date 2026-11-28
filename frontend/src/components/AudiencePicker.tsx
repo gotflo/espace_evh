@@ -46,7 +46,11 @@ const key = (s: AudienceScope) => `${s.type}:${s.id ?? ''}`
  * Portee d'une publication : toute l'eglise (si permis) ou une selection de tribus, GEMs et
  * departements. Seules les cibles autorisees sont proposees (le serveur verifie aussi).
  */
-export function AudiencePicker({ kind, value, onChange }: { kind: AudienceKind; value: AudienceScope[]; onChange: (s: AudienceScope[]) => void }) {
+export function AudiencePicker({ kind, value, onChange, nested }: {
+  kind: AudienceKind; value: AudienceScope[]; onChange: (s: AudienceScope[]) => void
+  /** Dans un champ « Destinataires » deja titre (exercices : groupes ou membres precis) : sans second titre. */
+  nested?: boolean
+}) {
   const opts = useAudienceOptions(kind)
 
   useEffect(() => {
@@ -54,7 +58,7 @@ export function AudiencePicker({ kind, value, onChange }: { kind: AudienceKind; 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [opts])
 
-  if (!opts) return <div className="field"><label>Destinataires</label><div className="skeleton" style={{ height: 46 }} /></div>
+  if (!opts) return <div className="field">{!nested && <label>Destinataires</label>}<div className="skeleton" style={{ height: 46 }} /></div>
 
   const church = value.some((s) => s.type === 'church')
   const tribeName = (id: number) => opts.tribes.find((t) => t.id === id)?.name
@@ -66,8 +70,8 @@ export function AudiencePicker({ kind, value, onChange }: { kind: AudienceKind; 
   const nothing = !opts.church && options.length === 0
 
   return (
-    <div className="field audience">
-      <label>Destinataires</label>
+    <div className={nested ? 'audience audience-nested' : 'field audience'}>
+      {!nested && <label>Destinataires</label>}
       {opts.church && (
         <div className="seg small" role="radiogroup" aria-label="Portée">
           <button type="button" role="radio" aria-checked={church} className={church ? 'on' : ''}

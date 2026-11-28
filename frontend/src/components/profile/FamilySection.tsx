@@ -10,7 +10,13 @@ const MONTHS = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet'
 const MARITAL = Object.entries(MARITAL_LABEL)
 
 /** Recherche d'un membre inscrit (nom, tribu, mois de naissance pour distinguer les homonymes). */
-function PersonSearch({ onPick, placeholder, excludeMarried }: { onPick: (p: FamilyPerson) => void; placeholder: string; excludeMarried?: boolean }) {
+function PersonSearch({ onPick, placeholder, excludeMarried, spouseId }: {
+  onPick: (p: FamilyPerson) => void
+  placeholder: string
+  excludeMarried?: boolean
+  /** Son conjoint(e) : jamais choisi comme enfant. */
+  spouseId?: number | null
+}) {
   const [q, setQ] = useState('')
   const [results, setResults] = useState<FamilyPerson[] | null>(null)
   const [failed, setFailed] = useState(false)
@@ -35,7 +41,8 @@ function PersonSearch({ onPick, placeholder, excludeMarried }: { onPick: (p: Fam
       {results && (
         <ul className="person-results">
           {results.map((p) => {
-            const blocked = excludeMarried && p.has_spouse
+            const isSpouse = !!spouseId && p.user_id === spouseId
+            const blocked = (excludeMarried && p.has_spouse) || isSpouse
             return (
               <li key={p.user_id}>
                 <button type="button" disabled={blocked} onClick={() => { onPick(p); setQ(''); setResults(null) }}>
@@ -45,7 +52,7 @@ function PersonSearch({ onPick, placeholder, excludeMarried }: { onPick: (p: Fam
                     <small>
                       {p.tribe ? `Tribu ${p.tribe}` : 'Sans tribu'}
                       {p.birth_month ? ` · né(e) en ${MONTHS[p.birth_month - 1].toLowerCase()}` : ''}
-                      {blocked ? ' · déjà lié(e) à un conjoint' : ''}
+                      {isSpouse ? ' · votre conjoint(e)' : blocked ? ' · déjà lié(e) à un conjoint' : ''}
                     </small>
                   </span>
                 </button>
@@ -119,6 +126,9 @@ export function FamilySection({ marital, onMarital, weddingDay, weddingMonth, on
   const saveName = () => run(() => api('/me/family/spouse', { method: 'PUT', body: { name: spouseName.trim() || null } })).then((ok) => { if (ok) setNameOnly(false) })
   const removeSpouse = () => { if (confirm('Retirer ce lien conjugal ? Il sera retiré des deux côtés.')) run(() => api('/me/family/spouse', { method: 'PUT', body: {} })) }
   const respond = (id: number, ok: boolean) => run(() => api(ok ? `/me/family/links/${id}/confirm` : `/me/family/links/${id}/decline`, { method: 'POST' }))
+  // Indique comme « enfant » par son conjoint (erreur de saisie) : le lien devient conjugal. La situation « Marié(e) »
+  // enregistree par le serveur revient par onFamilySaved (l'ecran du profil se met a jour).
+  const claimSpouse = (id: number) => run(() => api(`/me/family/links/${id}/spouse`, { method: 'POST' }))
 
   function setCount(n: number) {
     setRows((prev) => Array.from({ length: n }, (_, i) => prev[i] ?? { name: '', age: '', user_id: null }))
@@ -142,11 +152,16 @@ export function FamilySection({ marital, onMarital, weddingDay, weddingMonth, on
               <span className="lock-icon"><Icon name={l.relation === 'spouse' ? 'spiritual' : 'members'} size={20} /></span>
               <div className="lock-text">
                 <strong>{l.from} vous a indiqué comme {l.relation === 'spouse' ? 'conjoint(e)' : 'son enfant'}</strong>
-                <span>Confirmez seulement s'il s'agit bien de vous.</span>
+                <span>{l.relation === 'spouse'
+                  ? 'Confirmez seulement s’il s’agit bien de vous.'
+                  : 'Confirmez seulement si vous êtes bien son enfant. Si vous êtes son conjoint(e), touchez « Je suis son conjoint(e) ».'}</span>
               </div>
-              <div className="decision-actions">
+              <div className="decision-actions family-incoming-actions">
                 <button className="btn btn-ghost small" disabled={working} onClick={() => respond(l.id, false)}>Ce n'est pas moi</button>
-                <button className="btn btn-primary small" disabled={working} onClick={() => respond(l.id, true)}>Confirmer</button>
+                {l.relation === 'child' && (
+                  <button className="btn btn-ghost small" disabled={working} onClick={() => claimSpouse(l.id)}>Je suis son conjoint(e)</button>
+                )}
+                <button className="btn btn-primary small" disabled={working} onClick={() => respond(l.id, true)}>{l.relation === 'child' ? 'Je suis son enfant' : 'Confirmer'}</button>
               </div>
             </div>
           ))}
@@ -258,7 +273,8 @@ export function FamilySection({ marital, onMarital, weddingDay, weddingMonth, on
                   {r.user_id
                     ? <button type="button" className="chip-toggle on" title="Lien avec son profil" onClick={() => setRows((p) => p.map((x, j) => j === i ? { ...x, user_id: null, linked: undefined } : x))}><Icon name="link" size={14} /> {r.linked ?? 'Lié'} ×</button>
                     : <details className="child-link"><summary>Lier à un membre</summary>
-                        <PersonSearch placeholder="Son nom dans l'application…" onPick={(p) => setRows((prev) => prev.map((x, j) => j === i ? { ...x, user_id: p.user_id, linked: p.full_name, name: x.name || p.full_name } : x))} />
+                        <p className="helper">Seulement si l’enfant a son propre compte dans l’application.</p>
+                        <PersonSearch placeholder="Son nom dans l'application…" spouseId={spouse?.user_id ?? null} onPick={(p) => setRows((prev) => prev.map((x, j) => j === i ? { ...x, user_id: p.user_id, linked: p.full_name, name: x.name || p.full_name } : x))} />
                       </details>}
                 </div>
               ))}

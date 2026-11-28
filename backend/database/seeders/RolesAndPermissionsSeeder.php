@@ -50,7 +50,7 @@ class RolesAndPermissionsSeeder extends Seeder
                     'members.view_all', 'members.edit', 'members.export', 'broadcast.all',
                     'tribes.manage', 'departments.manage', 'gems.manage', 'roles.assign', 'roles.manage',
                     'exercises.create', 'reports.view', 'audit.view', 'fiss.review', 'tribes.transfer', 'content.manage',
-                    'meditations.view',
+                    'meditations.view', 'formations.view',
                 ]),
             ],
             // Assistant Pasteur (AP) : une ou plusieurs tribus (une attribution par tribu).
@@ -58,7 +58,8 @@ class RolesAndPermissionsSeeder extends Seeder
                 'name' => 'Assistant Pasteur (AP)',
                 'description' => 'Suit une ou plusieurs tribus (uniquement celles-ci) et en produit les rapports.',
                 'scope_kind' => 'tribe', 'rank' => 70, 'is_system' => true,
-                'permissions' => array_merge($suivi, ['gems.manage', 'reports.view', 'fiss.review', 'tribes.transfer']),
+                // Ecoles de formation : l'AP voit les membres de ses tribus inscrits (comme le patriarche).
+                'permissions' => array_merge($suivi, ['gems.manage', 'reports.view', 'fiss.review', 'tribes.transfer', 'formations.view']),
             ],
             // Patriarche : responsable d'une tribu (et de ses GEMs).
             'patriarche' => [
@@ -66,7 +67,7 @@ class RolesAndPermissionsSeeder extends Seeder
                 'description' => "Responsable d'une tribu et de ses GEMs ; valide les demandes de ses membres.",
                 'scope_kind' => 'tribe', 'rank' => 60, 'is_system' => true,
                 // Fiches de meditation : le patriarche les lit (sa tribu), pas l'AP.
-                'permissions' => array_merge($suivi, ['gems.manage', 'reports.view', 'fiss.review', 'tribes.transfer', 'meditations.view']),
+                'permissions' => array_merge($suivi, ['gems.manage', 'reports.view', 'fiss.review', 'tribes.transfer', 'meditations.view', 'formations.view']),
             ],
             // Garde : mene un GEM (3 a 5 membres) dans sa tribu.
             'garde' => [

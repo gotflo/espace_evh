@@ -77,7 +77,11 @@ export default function ExerciseDetail() {
       <div className="exercise-detail">
         {/* Titre dans la page (et non dans l'en-tete) : un titre long reste lisible sur telephone. */}
         <header className="ex-hero">
-          <span className={`ds-type ds-type-${ex.video ? 'video' : 'audio'}`}><Icon name={ex.video ? 'play' : 'book'} size={14} /> {ex.video ? 'Vidéo' : 'Lecture'}</span>
+          <span className="ex-hero-tags">
+            <span className={`ds-type ds-type-${ex.video ? 'video' : 'audio'}`}><Icon name={ex.video ? 'play' : 'book'} size={14} /> {ex.video ? 'Vidéo' : 'Lecture'}</span>
+            {/* Envoye a lui seul par un responsable. */}
+            {ex.is_personal && <span className="ex-personal">Pour vous</span>}
+          </span>
           <h2>{ex.title}</h2>
         </header>
         <div className={`exercise-state state-${ex.is_closed && !ex.completed ? 'closed' : ex.status}`}>

@@ -14,6 +14,8 @@ import { VerseBanner } from '../components/VerseBanner'
 import { WelcomeBack } from '../components/WelcomeBack'
 import { DashRequests } from '../components/DashRequests'
 import { MonthJourney } from '../components/MonthJourney'
+import { LatestCulte } from '../components/LatestCulte'
+import { WhatsNew } from '../components/WhatsNew'
 import { EmailInvite } from '../components/EmailInvite'
 import { GemReportReminder, LeaderReportReminder } from '../components/LeaderReportReminder'
 import { FissSummary } from '../components/FissSummary'
@@ -37,7 +39,7 @@ export default function Dashboard() {
   const canRequests = hasPermission('requests.handle')
 
   // Les lectures des blocs ci-dessous partent en un seul appel, avant leurs propres effets.
-  useState(() => prefetch(dashboardData(moduleOn('exercises'))))
+  useState(() => prefetch(dashboardData(moduleOn('exercises'), moduleOn('cultes'))))
   // Responsables : les blocs de gestion de l'accueil (demandes a valider, chiffres, nouveaux, demandes, rapports)
   // aussi en un seul appel, au lieu de cinq qui attendent leur tour chez l'hebergeur. Le serveur verifie chacun.
   useState(() => {
@@ -115,6 +117,8 @@ export default function Dashboard() {
         </div>
       )}
 
+      {/* Nouveautes de la derniere mise en ligne : une seule fois par compte. */}
+      <WhatsNew />
       {/* Demandes a valider : tout en haut, pour sauter aux yeux. */}
       <ValidationsReminder />
       <WelcomeBack />
@@ -125,6 +129,8 @@ export default function Dashboard() {
       <LeaderReportReminder />
       <GemReportReminder />
       <FissSummary />
+      {/* Dernier culte du dimanche (ou le direct en cours) : regarder, prendre ses notes. */}
+      <LatestCulte />
       {canViewMembers ? (
         <>
           {stats === null && statsError ? (

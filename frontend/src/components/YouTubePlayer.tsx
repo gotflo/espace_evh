@@ -44,13 +44,15 @@ function loadYouTube(): Promise<YTNamespace> {
  * Lecteur YouTube (youtube-nocookie) qui mesure ce qui est reellement regarde (voir utils/playback) :
  * exercices video et devoirs video.
  */
-export function YouTubePlayer({ target, videoId, resumeAt = 0, track, onProgress }: {
+export function YouTubePlayer({ target, videoId, resumeAt = 0, track, onProgress, autoplay = false }: {
   /** Exercice ou devoir dont la lecture est mesuree. */
   target: PlaybackTarget
   videoId: string
   resumeAt?: number
   track: boolean
   onProgress?: (r: WatchResult) => void
+  /** Lecture lancee des que le lecteur est pret (apres un appui sur « Regarder »). */
+  autoplay?: boolean
 }) {
   const host = useRef<HTMLDivElement>(null)
   const [error, setError] = useState('')
@@ -83,7 +85,7 @@ export function YouTubePlayer({ target, videoId, resumeAt = 0, track, onProgress
       player = new YT.Player(el, {
         videoId,
         host: 'https://www.youtube-nocookie.com',
-        playerVars: { playsinline: 1, rel: 0, modestbranding: 1, start: Math.max(0, Math.floor(resumeAt)), origin: window.location.origin },
+        playerVars: { playsinline: 1, rel: 0, modestbranding: 1, start: Math.max(0, Math.floor(resumeAt)), origin: window.location.origin, ...(autoplay ? { autoplay: 1 } : {}) },
         events: {
           onReady: () => { ready = true },
           onStateChange: onState,
@@ -107,7 +109,7 @@ export function YouTubePlayer({ target, videoId, resumeAt = 0, track, onProgress
       if (typeof player?.destroy === 'function') player.destroy()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- la cible change seulement avec son type et son id
-  }, [target.kind, target.id, videoId, resumeAt, track])
+  }, [target.kind, target.id, videoId, resumeAt, track, autoplay])
 
   return (
     <div className="yt-wrap">

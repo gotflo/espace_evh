@@ -95,6 +95,19 @@ class FamilyService
                 $otherSpouse = FamilyLink::where('user_id', $spouseUserId)->where('relation', 'spouse')->where('status', 'confirmed')->first();
                 abort_if($otherSpouse && (int) $otherSpouse->relative_user_id !== $me->id, 422,
                     'Cette personne est déjà liée à un(e) conjoint(e). Vérifiez votre choix ou contactez un responsable.');
+                // Conjoint et enfant a la fois : impossible. Un lien « enfant » confirme bloque ; un lien « enfant »
+                // encore en attente (dans un sens ou dans l'autre) etait une erreur de saisie : il est retire.
+                $asChild = FamilyLink::where('relation', 'child')->where(fn ($q) => $q
+                    ->where(fn ($a) => $a->where('user_id', $me->id)->where('relative_user_id', $spouseUserId))
+                    ->orWhere(fn ($b) => $b->where('user_id', $spouseUserId)->where('relative_user_id', $me->id)))->get();
+                abort_if($asChild->contains('status', 'confirmed'), 422,
+                    'Cette personne est enregistrée comme enfant dans votre famille : retirez d’abord ce lien dans « Enfants ».');
+                foreach ($asChild as $wrong) {
+                    Audit::log('family.child_link_corrected', $wrong, $me->id, ['relation' => 'child', 'status' => $wrong->status], ['relation' => 'spouse']);
+                    $parent = (int) $wrong->user_id;
+                    $wrong->delete();
+                    self::recountChildren($parent);
+                }
 
                 // L'autre personne m'a deja designe : confirmation mutuelle immediate.
                 $reverse = FamilyLink::where('user_id', $spouseUserId)->where('relation', 'spouse')
@@ -131,6 +144,9 @@ class FamilyService
     {
         abort_unless((int) $link->relative_user_id === $me->id && $link->status === 'pending', 404);
 
+        abort_if($link->relation === 'child' && self::areSpouses($me->id, (int) $link->user_id), 422,
+            'Cette personne est votre conjoint(e) : elle ne peut pas vous indiquer comme son enfant. Touchez « Je suis son conjoint(e) » ou « Ce n’est pas moi ».');
+
         DB::transaction(function () use ($me, $link) {
             if ($link->relation === 'spouse') {
                 $mine = FamilyLink::where('user_id', $me->id)->where('relation', 'spouse')->first();
@@ -164,6 +180,47 @@ class FamilyService
             'La personne désignée n\'a pas confirmé le lien. Vérifiez votre choix dans votre profil.', '/mon-profil#famille');
     }
 
+    /**
+     * Erreur de saisie : la personne m'a indique comme son ENFANT alors que je suis son conjoint(e). Le lien « enfant »
+     * est retire et je la designe comme conjoint(e) (confirmation immediate si elle m'avait deja designe).
+     */
+    public static function claimSpouse(User $me, FamilyLink $link): void
+    {
+        abort_unless((int) $link->relative_user_id === $me->id && $link->relation === 'child' && $link->status === 'pending', 404);
+        $mine = FamilyLink::where('user_id', $me->id)->where('relation', 'spouse')->first();
+        abort_if($mine && $mine->status === 'confirmed' && (int) $mine->relative_user_id !== (int) $link->user_id, 422,
+            'Vous êtes déjà lié(e) à un(e) autre conjoint(e). Retirez d’abord ce lien dans votre profil.');
+        DB::transaction(function () use ($me, $link) {
+            $requester = (int) $link->user_id;
+            Audit::log('family.child_link_corrected', $link, $me->id, ['relation' => 'child', 'status' => 'pending'], ['relation' => 'spouse']);
+            $link->delete();
+            self::recountChildren($requester);
+            $me->profile?->forceFill(['marital_status' => 'marie'])->save();
+            // Lien conjugal : confirme tout de suite si la personne m'avait deja designe, sinon a confirmer par elle.
+            self::setSpouse($me, $requester, null);
+        });
+    }
+
+    /** Lien conjugal (en attente ou confirme, dans un sens ou dans l'autre) entre ces deux personnes ? */
+    private static function areSpouses(int $a, int $b): bool
+    {
+        return FamilyLink::where('relation', 'spouse')->where('status', '!=', 'declined')->where(fn ($q) => $q
+            ->where(fn ($x) => $x->where('user_id', $a)->where('relative_user_id', $b))
+            ->orWhere(fn ($y) => $y->where('user_id', $b)->where('relative_user_id', $a)))->exists();
+    }
+
+    /** Nombre d'enfants declares, recalcule apres le retrait d'un lien. */
+    private static function recountChildren(int $userId): void
+    {
+        $profile = Profile::where('user_id', $userId)->first();
+        if (! $profile) {
+            return;
+        }
+        $count = FamilyLink::where('user_id', $userId)->where('relation', 'child')->count();
+        $profile->forceFill(['children_count' => $count] + ($count === 0 ? ['has_children' => false] : []))->save();
+        ProfileCompletion::refresh($profile->fresh());
+    }
+
     /** Retire le lien conjugal des deux cotes (changement de situation ou correction). */
     public static function unlinkSpouse(User $me): void
     {
@@ -193,6 +250,8 @@ class FamilyService
             foreach ($hasChildren ? $children : [] as $child) {
                 $userId = ! empty($child['user_id']) ? (int) $child['user_id'] : null;
                 abort_if($userId === $me->id, 422, 'Vous ne pouvez pas vous désigner comme enfant.');
+                abort_if($userId && self::areSpouses($me->id, $userId), 422,
+                    'Cette personne est votre conjoint(e) : elle ne peut pas être aussi votre enfant. Choisissez-la plutôt comme conjoint(e).');
                 abort_if($userId && ! self::designable(User::with('profile')->find($userId)), 422, 'Personne introuvable.');
                 $wasConfirmed = $userId && $existing->contains(fn ($l) => (int) $l->relative_user_id === $userId && $l->status === 'confirmed');
                 $age = self::childAge($child);

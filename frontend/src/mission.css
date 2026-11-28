@@ -216,6 +216,9 @@
 /* ---------- Famille ---------- */
 .family { display: flex; flex-direction: column; gap: 0.2rem; }
 .family-incoming { display: flex; flex-direction: column; gap: 0.6rem; margin-bottom: 1rem; }
+/* Trois choix (pas moi / conjoint(e) / enfant) : sur toute la largeur, ils passent a la ligne proprement. */
+.family-incoming-actions { width: 100%; justify-content: flex-start; }
+.family-incoming-actions .btn { flex: 1 1 auto; white-space: normal; }
 .family-block { padding: 0.9rem; border-radius: var(--radius-sm); background: #f8fafa; border: 1px solid var(--border-subtle); margin-bottom: 0.9rem; }
 .person-search { position: relative; }
 .person-results { list-style: none; margin-top: 0.4rem; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); background: #fff; max-height: 260px; overflow-y: auto; }
@@ -226,6 +229,19 @@
 .person-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
 .person-text small { color: var(--text-soft); font-size: 0.78rem; }
 .person-empty { padding: 0.7rem; font-size: 0.85rem; color: var(--text-soft); }
+.person-results button:disabled { cursor: default; opacity: 0.55; }
+/* Exercice individuel : membres choisis (pastilles), puis la recherche. */
+.member-recipients { display: flex; flex-direction: column; gap: 0.5rem; }
+.recipient-chips { list-style: none; display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.recipient-chip { display: inline-flex; align-items: center; gap: 0.4rem; max-width: 100%; min-width: 0; padding: 0.2rem 0.2rem 0.2rem 0.25rem;
+  border-radius: 999px; background: #e2efed; color: #0d5f57; font-size: 0.88rem; font-weight: 600; }
+.recipient-chip img, .recipient-chip .mini-avatar { width: 26px; height: 26px; border-radius: 50%; object-fit: cover; flex-shrink: 0; font-size: 0.75rem; }
+.recipient-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.recipient-chip button { flex-shrink: 0; width: 32px; height: 32px; border: 0; border-radius: 50%; background: rgba(13, 95, 87, 0.1); color: #0d5f57;
+  font-size: 1.1rem; line-height: 1; cursor: pointer; }
+.recipient-chip button:hover { background: rgba(13, 95, 87, 0.2); }
+.recipient-chip button { position: relative; }
+.recipient-chip button::after { content: ''; position: absolute; inset: -6px; } /* zone tactile de 44 px */
 .spouse-card { display: flex; align-items: center; gap: 0.7rem; padding: 0.65rem 0.8rem; border-radius: var(--radius-sm); background: #fff; border: 1px solid var(--border-subtle); flex-wrap: wrap; }
 .suggestions { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; margin-bottom: 0.5rem; }
 .children-rows { display: flex; flex-direction: column; gap: 0.5rem; margin-bottom: 0.8rem; }

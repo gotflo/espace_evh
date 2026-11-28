@@ -5,13 +5,16 @@ import { warm } from '../api/client'
 import { serviceSchedulePath } from './schedule'
 
 /** Lectures des blocs de l'accueil, envoyees en un seul appel (/me/home). */
-export function dashboardData(exercises = true): string[] {
-  return ['/dashboard/verse', '/me/month', '/me/fiss', '/me/events?days=30', '/me/announcements', ...(exercises ? ['/me/exercises'] : []), serviceSchedulePath()]
+export function dashboardData(exercises = true, cultes = true): string[] {
+  return ['/dashboard/verse', '/me/month', '/me/fiss', '/me/events?days=30', '/me/announcements', ...(exercises ? ['/me/exercises'] : []), serviceSchedulePath(),
+    ...(cultes ? ['/me/cultes/latest'] : [])]
 }
 
 const ROUTE_DATA: Record<string, string[]> = {
   '/ma-fiche': ['/me/fiss'],
   '/meditation': ['/me/meditations'],
+  '/mes-cultes': ['/me/cultes'],
+  '/formation': ['/me/formations'],
   '/mes-resolutions': ['/me/resolutions'],
   '/vertumetre': ['/me/vertumetre'],
   '/mon-devoir': ['/me/assignments'],
@@ -42,6 +45,8 @@ const ROUTE_DATA: Record<string, string[]> = {
   '/admin/organisation': ['/admin/organization'],
   '/admin/roles': ['/admin/roles', '/admin/permissions'],
   '/admin/reglages': ['/admin/settings'],
+  '/admin/cultes': ['/admin/cultes'],
+  '/admin/formations': ['/admin/formations'],
   '/admin/apparence': ['/admin/appearance', '/admin/settings'],
 }
 

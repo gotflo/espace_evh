@@ -7,6 +7,7 @@ use App\Models\Gem;
 use App\Models\Profile;
 use App\Models\Tribe;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 
@@ -17,7 +18,9 @@ use Illuminate\Validation\ValidationException;
  * - chaque droit vaut dans la portee du role qui le donne ($permission) : un Garde qui dirige aussi un departement
  *   ne publie pas vers son GEM avec les droits de son departement (rien ne se melange) ;
  * - validation cote serveur de la selection (impossible de viser une tribu non assignee) ;
- * - destinataires correspondants.
+ * - destinataires correspondants ;
+ * - exercices individuels (type « member ») : un ou plusieurs membres precis, seulement pour un responsable de
+ *   tribu (patriarche, AP : les membres de ses tribus) ou un pasteur (toute l'eglise). Un Garde n'en envoie pas.
  */
 class Audience
 {
@@ -133,6 +136,53 @@ class Audience
         throw ValidationException::withMessages(['scopes' => 'Choisissez à qui s’adresse cette publication : vous avez plusieurs groupes (tribu, GEM ou départements).']);
     }
 
+    /** Peut-il adresser une publication (un exercice) a des membres precis ? Pasteurs, et responsables d'une tribu. */
+    public static function canPickMembers(User $author, string $permission = 'exercises.create'): bool
+    {
+        if (! $author->hasPermission($permission) || $author->isPlatformManager()) {
+            return false;
+        }
+
+        return $author->canBroadcastAll() || $author->scopesFor($permission)['tribe'] !== [];
+    }
+
+    /**
+     * Membres qu'il peut viser individuellement : inscription validee, compte actif, jamais lui-meme ; ceux de ses
+     * tribus (toute l'eglise s'il publie partout).
+     */
+    public static function memberTargets(User $author, string $permission = 'exercises.create'): Builder
+    {
+        $query = Profile::query()->where('profiles.is_completed', true)->where('profiles.user_id', '!=', $author->id)
+            ->whereHas('user', fn ($u) => $u->whereNull('blocked_at'));
+        if (! self::canPickMembers($author, $permission)) {
+            return $query->whereRaw('1 = 0');
+        }
+        if ($author->canBroadcastAll()) {
+            return $query;
+        }
+
+        return $query->whereIn('profiles.tribe_id', $author->scopesFor($permission)['tribe']);
+    }
+
+    /**
+     * Valide une liste de membres choisis un par un (exercice individuel).
+     *
+     * @param  array<int, mixed>  $ids
+     * @return array<int, array{type: string, id: int}>
+     */
+    public static function resolveMembers(User $author, array $ids, string $permission = 'exercises.create'): array
+    {
+        abort_unless(self::canPickMembers($author, $permission), 403, 'Vous ne pouvez pas envoyer un exercice à un membre précis.');
+        $ids = array_values(array_unique(array_map('intval', $ids)));
+        if (in_array($author->id, $ids, true)) {
+            throw ValidationException::withMessages(['members' => 'Vous ne pouvez pas vous envoyer un exercice à vous-même.']);
+        }
+        $found = self::memberTargets($author, $permission)->whereIn('profiles.user_id', $ids ?: [0])->pluck('profiles.user_id')->map(fn ($id) => (int) $id)->all();
+        abort_unless($ids !== [] && count($found) === count($ids), 403, 'Ce membre ne fait pas partie de votre périmètre.');
+
+        return array_map(fn (int $id) => ['type' => 'member', 'id' => $id], $ids);
+    }
+
     /** Lit la selection envoyee (tableau, ou JSON pour les envois multipart avec image). */
     public static function fromRequest(Request $request): ?array
     {
@@ -171,7 +221,13 @@ class Audience
             'department' => array_column($options['departments'], 'id'),
         ];
 
-        return collect($scopes)->every(fn ($s) => $s['type'] !== 'church' && in_array((int) $s['id'], $allowed[$s['type']] ?? [], true));
+        // Exercice individuel : gere par les responsables de la tribu du membre (pas par son Garde).
+        $memberIds = collect($scopes)->where('type', 'member')->pluck('id')->map(fn ($id) => (int) $id)->all();
+        $memberTribes = $memberIds ? Profile::whereIn('user_id', $memberIds)->pluck('tribe_id', 'user_id')->all() : [];
+
+        return collect($scopes)->every(fn ($s) => $s['type'] === 'member'
+            ? in_array((int) ($memberTribes[(int) $s['id']] ?? 0), $allowed['tribe'], true)
+            : $s['type'] !== 'church' && in_array((int) $s['id'], $allowed[$s['type']] ?? [], true));
     }
 
     /**
@@ -190,12 +246,14 @@ class Audience
             $tribes = $by('tribe');
             $gems = $by('gem');
             $depts = $by('department');
-            if (! $tribes && ! $gems && ! $depts) {
+            $members = $by('member');
+            if (! $tribes && ! $gems && ! $depts && ! $members) {
                 return [];
             }
-            $query->where(function ($q) use ($tribes, $gems, $depts) {
+            $query->where(function ($q) use ($tribes, $gems, $depts, $members) {
                 $q->whereIn('tribe_id', $tribes ?: [0])
                     ->orWhereIn('gem_id', $gems ?: [0])
+                    ->orWhereIn('user_id', $members ?: [0])
                     ->orWhereHas('departments', fn ($d) => $d->whereIn('departments.id', $depts ?: [0]));
             });
         }

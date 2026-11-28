@@ -475,6 +475,11 @@
 .ex-hero { margin-bottom: 0.9rem; }
 .ex-hero h2 { font-size: 1.5rem; line-height: 1.25; margin-top: 0.35rem; overflow-wrap: anywhere; }
 @media (max-width: 640px) { .ex-hero h2 { font-size: 1.3rem; } }
+.ex-hero-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
+/* Exercice individuel (envoye a lui seul par un responsable). */
+.ex-personal { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; margin-right: 0.35rem; border-radius: 999px; background: #f0c419; color: #06302c;
+  font-size: 0.7rem; font-weight: 700; vertical-align: 1px; white-space: nowrap; }
+.ex-hero-tags .ex-personal { height: 24px; font-size: 0.75rem; margin-right: 0; }
 
 /* ---------- Vertumetre mensuel ---------- */
 .vt-months { display: flex; gap: 0.5rem; margin-bottom: 1rem; overflow-x: auto; scrollbar-width: none; }

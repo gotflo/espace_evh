@@ -154,6 +154,59 @@ class ImageOptimizer
         return [$new, $size, strlen($bytes)];
     }
 
+    /** Miniature de culte : grande (carte du dernier culte) et petite (listes), en 16:9. */
+    public const VIDEO_LARGE = 854;
+
+    public const VIDEO_SMALL = 320;
+
+    /**
+     * Miniature d'une video de la chaine, telechargee par le serveur : recadree en 16:9 (les bandes noires des
+     * miniatures 4:3 de YouTube disparaissent), reduite, reencodee. Petite taille toujours, grande sur demande.
+     * Null si l'image est illisible, demesuree ou si GD manque (l'ecran montre alors un fond uni).
+     *
+     * @return array{large: ?string, small: string}|null
+     */
+    public static function storeVideoThumbnail(string $bytes, string $directory, bool $large): ?array
+    {
+        if (! self::available() || $bytes === '' || strlen($bytes) > 8_000_000) {
+            return null;
+        }
+        $info = @getimagesizefromstring($bytes);
+        if (! $info || $info[0] * $info[1] > self::MAX_PIXELS || ! self::fitsInMemory((int) $info[0] * (int) $info[1])) {
+            return null;
+        }
+        $image = @imagecreatefromstring($bytes);
+        if (! $image) {
+            return null;
+        }
+        $image = self::crop169($image);
+        $name = $directory.'/'.Str::random(32);
+        $out = ['large' => null, 'small' => $name.'-s.jpg'];
+        if ($large) {
+            $out['large'] = $name.'-l.jpg';
+            Storage::disk('public')->put($out['large'], self::encode(self::fit($image, self::VIDEO_LARGE)));
+        }
+        Storage::disk('public')->put($out['small'], self::encode(self::fit($image, self::VIDEO_SMALL)));
+
+        return $out;
+    }
+
+    /** Recadrage central au format 16:9. */
+    private static function crop169(\GdImage $image): \GdImage
+    {
+        $w = imagesx($image);
+        $h = imagesy($image);
+        $target = $w * 9 / 16;
+        if (abs($h - $target) < 2) {
+            return $image;
+        }
+        [$cw, $ch] = $h > $target ? [$w, (int) round($target)] : [(int) round($h * 16 / 9), $h];
+        $out = imagecreatetruecolor($cw, $ch);
+        imagecopy($out, $image, 0, 0, (int) (($w - $cw) / 2), (int) (($h - $ch) / 2), $cw, $ch);
+
+        return $out;
+    }
+
     /** @return \GdImage image orientee */
     private static function read(string $path, string $field): \GdImage
     {

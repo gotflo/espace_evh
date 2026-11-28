@@ -10,6 +10,8 @@ use App\Http\Controllers\Api\Admin\AttendanceController;
 use App\Http\Controllers\Api\Admin\AudienceController;
 use App\Http\Controllers\Api\Admin\AuditLogController;
 use App\Http\Controllers\Api\Admin\BundleController;
+use App\Http\Controllers\Api\Admin\CulteController;
+use App\Http\Controllers\Api\Admin\FormationController;
 use App\Http\Controllers\Api\Admin\EvaluationController;
 use App\Http\Controllers\Api\Admin\EventController;
 use App\Http\Controllers\Api\Admin\ExerciseController;
@@ -47,6 +49,9 @@ use App\Http\Controllers\Api\MyAnnouncementController;
 use App\Http\Controllers\Api\MyAppointmentController;
 use App\Http\Controllers\Api\MyAssignmentController;
 use App\Http\Controllers\Api\MyChatController;
+use App\Http\Controllers\Api\MyCulteController;
+use App\Http\Controllers\Api\MyFormationController;
+use App\Http\Controllers\Api\MyWhatsNewController;
 use App\Http\Controllers\Api\MyEmailController;
 use App\Http\Controllers\Api\MyEvaluationController;
 use App\Http\Controllers\Api\MyEventController;
@@ -161,6 +166,8 @@ Route::middleware(['auth:sanctum', 'throttle:300,1', EnsureNotBlocked::class, Tr
     Route::get('/me/pulse', [PulseController::class, 'show']);
     Route::get('/dashboard/verse', [VerseController::class, 'current']);
     Route::get('/me/welcome-back', [MyWelcomeController::class, 'show']);
+    // Presentation des nouveautes vue (une seule fois par compte).
+    Route::put('/me/whats-new', [MyWhatsNewController::class, 'seen'])->middleware('throttle:20,1,whats-new');
     Route::get('/me/notification-prefs', [MyNotificationPrefsController::class, 'show']);
     Route::put('/me/notification-prefs', [MyNotificationPrefsController::class, 'update']);
     // Adresse courriel ajoutee en un appui (bandeau du tableau de bord, preferences).
@@ -270,6 +277,7 @@ Route::middleware(['auth:sanctum', 'throttle:300,1', EnsureNotBlocked::class, Tr
     Route::put('/me/family/children', [MyFamilyController::class, 'setChildren'])->middleware('throttle:member-writes');
     Route::post('/me/family/links/{link}/confirm', [MyFamilyController::class, 'confirm']);
     Route::post('/me/family/links/{link}/decline', [MyFamilyController::class, 'decline']);
+    Route::post('/me/family/links/{link}/spouse', [MyFamilyController::class, 'claimSpouse'])->middleware('throttle:member-writes');
 
     // --- Espace fidele : mes notes / evaluations ---
     Route::get('/me/evaluations', [MyEvaluationController::class, 'index']);
@@ -288,6 +296,21 @@ Route::middleware(['auth:sanctum', 'throttle:300,1', EnsureNotBlocked::class, Tr
     Route::get('/me/meditations', [MyMeditationController::class, 'index'])->middleware('module:meditation');
     Route::post('/me/meditations', [MyMeditationController::class, 'store'])->middleware('throttle:member-writes')->middleware('module:meditation');
     Route::get('/me/meditations/{sheet}', [MyMeditationController::class, 'show'])->whereNumber('sheet')->middleware('module:meditation');
+
+    // --- Espace fidele : ecoles de formation suivies (une ou plusieurs ; « Autres » avec son intitule) ---
+    Route::get('/me/formations', [MyFormationController::class, 'show'])->middleware('module:formations');
+    Route::put('/me/formations', [MyFormationController::class, 'save'])->middleware(['module:formations', 'throttle:member-writes']);
+
+    // --- Espace fidele : mes cultes (videos du dimanche de la chaine YouTube + notes personnelles, lues par soi seul) ---
+    Route::middleware('module:cultes')->prefix('me/cultes')->group(function () {
+        Route::get('/', [MyCulteController::class, 'index']);
+        Route::get('/latest', [MyCulteController::class, 'latest']);
+        Route::get('/notes', [MyCulteController::class, 'notes']);
+        Route::get('/{id}', [MyCulteController::class, 'show'])->whereNumber('id');
+        // Enregistrement automatique pendant la saisie (une fois par pause de frappe) : limite large, a part.
+        Route::put('/{id}/note', [MyCulteController::class, 'saveNote'])->whereNumber('id')->middleware('throttle:120,1,culte-notes');
+        Route::post('/videos/{video}/progress', [MyCulteController::class, 'progress'])->whereNumber('video')->middleware('throttle:video-progress');
+    });
 
     // --- Espace fidele : mes exercices ---
     Route::get('/me/exercises', [MyExerciseController::class, 'index'])->middleware('module:exercises');
@@ -319,6 +342,15 @@ Route::middleware(['auth:sanctum', 'throttle:300,1', EnsureNotBlocked::class, Tr
             Route::post('/messages', [NotificationCenterController::class, 'store'])->middleware('throttle:publish');
             Route::put('/messages/{notification}', [NotificationCenterController::class, 'update'])->whereNumber('notification');
             Route::delete('/messages/{notification}', [NotificationCenterController::class, 'cancel'])->whereNumber('notification');
+        });
+        // Ecoles de formation : membres inscrits par ecole, dans sa portee (pasteurs : l'eglise ; patriarche, AP : la tribu).
+        Route::get('/formations', [FormationController::class, 'index'])->middleware(['permission:formations.view', 'module:formations']);
+        // Cultes du dimanche (chaine YouTube) : compte de gestion seulement. Verifier la chaine, ajouter ou masquer une video.
+        Route::middleware(['platform.manager', 'module:cultes'])->prefix('cultes')->group(function () {
+            Route::get('/', [CulteController::class, 'index']);
+            Route::post('/sync', [CulteController::class, 'sync'])->middleware('throttle:6,1,cultes-sync');
+            Route::post('/', [CulteController::class, 'store'])->middleware('throttle:20,1,cultes-manual');
+            Route::put('/{video}', [CulteController::class, 'decide'])->whereNumber('video');
         });
         // Apparence : image de l'accueil et photos de l'ecran de connexion (envoi, cadrage, ordre, retour a l'origine).
         Route::middleware('permission:settings.manage')->prefix('appearance')->group(function () {
@@ -475,6 +507,7 @@ Route::middleware(['auth:sanctum', 'throttle:300,1', EnsureNotBlocked::class, Tr
         Route::post('/exercises', [ExerciseController::class, 'store'])->middleware('permission:exercises.create');
         Route::delete('/exercises/{exercise}', [ExerciseController::class, 'destroy'])->middleware('permission:exercises.delete');
         Route::post('/exercises/video-preview', [ExerciseController::class, 'videoPreview'])->middleware(['permission:exercises.create', 'throttle:member-search']);
+        Route::get('/exercises/recipients', [ExerciseController::class, 'recipients'])->middleware(['permission:exercises.create', 'throttle:member-search']);
         Route::middleware('permission:exercises.view_responses')->group(function () {
             Route::get('/exercises/{exercise}/responses', [ExerciseController::class, 'responses']);
             Route::get('/exercises/{exercise}/tracking', [ExerciseController::class, 'tracking']);

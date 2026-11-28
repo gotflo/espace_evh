@@ -9,15 +9,17 @@ use App\Models\Profile;
 use App\Models\SpiritualHealthForm;
 use App\Models\Tribe;
 use App\Models\User;
-use App\Services\DepartmentJoinService;
 use App\Services\BelongingNotices;
+use App\Services\DepartmentJoinService;
 use App\Services\FamilyService;
 use App\Services\MemberDeletionService;
+use App\Support\Audience;
 use App\Support\Audit;
 use App\Support\DepartmentLeadership;
 use App\Support\GemRules;
 use App\Support\Like;
 use App\Support\MemberScope;
+use App\Support\PlatformSettings;
 use App\Support\ProfileCompletion;
 use App\Support\RoleGrants;
 use Illuminate\Http\JsonResponse;
@@ -133,6 +135,9 @@ class MemberController extends Controller
                 'evaluations_manage' => $viewer->canManageMember($user, 'evaluations.manage'),
                 'spiritual_record' => $viewer->canManageMember($user, 'spiritual.record'),
                 'exercises_view' => $viewer->canViewMember($user, 'exercises.view_responses'),
+                // « Envoyer un exercice » a ce membre seul : pasteurs, patriarche et AP de sa tribu.
+                'exercise_individual' => PlatformSettings::module('exercises') && Audience::canPickMembers($viewer)
+                    && Audience::memberTargets($viewer)->where('profiles.user_id', $user->id)->exists(),
                 'deletion' => MemberDeletionService::canDelete($viewer, $user) || MemberDeletionService::canRequest($viewer, $user)
                     || $viewer->canManageMember($user),
                 'assign_roles' => $viewer->hasPermission('roles.assign') && ! $user->isPlatformManager()
@@ -142,6 +147,9 @@ class MemberController extends Controller
             'belonging_edit' => self::belongingRights($viewer, $user),
             'can_view_fiss' => $viewer->canViewFissOf($user),
             'can_view_meditations' => $viewer->canViewMeditationsOf($user),
+            // Ecoles de formation suivies : pasteurs, patriarche et AP de sa tribu (formations.view, dans leur portee).
+            'formations' => PlatformSettings::module('formations') && $viewer->canViewMember($user, 'formations.view')
+                ? $user->formations()->get()->map->present()->values() : null,
             // Deja affiche par le role « Responsable de departement » sur ce departement : pas de doublon.
             'led_departments' => $user->ledDepartments->reject(fn ($d) => $user->roles->contains(fn ($r) => DepartmentLeadership::isLeaderRole($r, $r->pivot->scope_kind)
                 && (int) $r->pivot->scope_id === (int) $d->id))->map(fn ($d) => ['id' => $d->id, 'name' => $d->name])->values(),
