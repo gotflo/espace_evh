@@ -15,6 +15,8 @@ use App\Support\PlatformSettings;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
@@ -216,6 +218,27 @@ class FormationsTest extends TestCase
         $marie = User::where('phone', $this->phoneOf('Marie'))->first();
         $marie->delete();
         $this->assertSame(0, MemberFormation::where('user_id', $marie->id)->count());
+    }
+
+    /**
+     * Mise en ligne du 28/11 : la migration passe avant le nouveau code ; elle ne lit donc pas le catalogue, reprend
+     * si la table existe deja (premier passage interrompu), et ses libelles restent ceux du catalogue.
+     */
+    public function test_the_migration_runs_before_the_new_code_and_can_resume(): void
+    {
+        $permission = DB::table('permissions')->where('key', 'formations.view')->value('id');
+        DB::table('permission_role')->where('permission_id', $permission)->delete();
+        DB::table('permissions')->where('id', $permission)->delete();
+        $this->assertTrue(Schema::hasTable('member_formations'));
+
+        (require database_path('migrations/2026_11_28_200001_create_member_formations_table.php'))->up();
+
+        $row = DB::table('permissions')->where('key', 'formations.view')->first();
+        $def = PermissionCatalog::all()['formations.view'];
+        $this->assertSame([$def[0], $def['module_label']], [$row->name, $row->group]);
+        $this->assertEqualsCanonicalizing(['super_admin', 'pasteur_assistant', 'assistant_pasteur', 'patriarche'],
+            DB::table('permission_role')->join('roles', 'roles.id', '=', 'permission_role.role_id')->where('permission_id', $row->id)->pluck('roles.key')->all());
+        $this->assertStringNotContainsString('App\\', (string) file_get_contents(database_path('migrations/2026_11_28_200001_create_member_formations_table.php')));
     }
 
     // ---------------------------------------------------------------- outils
