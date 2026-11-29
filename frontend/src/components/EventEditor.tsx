@@ -225,7 +225,7 @@ export function EventEditor({ date, event, onClose, onSaved }: {
         {f.recurrence !== 'none' && church && (
           <label className="switch-line mt">
             <input type="checkbox" checked={f.remindAll} onChange={(e) => set('remindAll', e.target.checked)} />
-            <span>Rendez-vous régulier (culte) : rappel à tous 30 min avant chaque occurrence, et programme envoyé la veille au soir</span>
+            <span>Rendez-vous régulier (culte) : programme envoyé à tous la veille au soir, rien le jour même</span>
           </label>
         )}
         {f.recurrence !== 'none' && (

@@ -203,8 +203,8 @@ export default function Notifications() {
             <div className="panel-head"><h3>Vous êtes prévenu pour</h3></div>
             <ul className="notif-help">
               <li>Les annonces qui vous concernent</li>
-              <li>Les nouveaux événements, et un rappel la veille et 1 h avant</li>
-              <li>Les cultes : le programme la veille au soir et un rappel 30 min avant</li>
+              <li>Les nouveaux événements, un rappel la veille, et 1 h avant si vous avez répondu « Je serai présent »</li>
+              <li>Les cultes : le programme la veille au soir, rien le jour même</li>
               <li>Les exercices à faire et leur date limite</li>
               <li>Votre fiche FISS du mois</li>
               <li>Les réponses à vos demandes</li>

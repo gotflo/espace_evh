@@ -17,7 +17,7 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * Horaires des cultes (PR, PA) : les rendez-vous hebdomadaires de toute l'eglise, avec rappel
- * a tous (programme la veille, rappel 30 min avant). Ecran simple : jour, heure de debut,
+ * a tous (programme la veille au soir, rien le jour meme). Ecran simple : jour, heure de debut,
  * heure de fin facultative, intitule. Sous le capot ce sont des evenements recurrents.
  */
 class ServiceScheduleController extends Controller

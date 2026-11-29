@@ -66,7 +66,7 @@ export function ServiceSchedule() {
           </ul>
         </div>
       ))}
-      <p className="helper">Un rappel vous est envoyé la veille au soir et 30 min avant chaque rendez-vous.</p>
+      <p className="helper">Le programme vous est envoyé la veille au soir.</p>
     </section>
   )
 }
