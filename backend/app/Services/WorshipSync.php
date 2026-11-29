@@ -480,12 +480,19 @@ class WorshipSync
 
     private function fetchThumbnail(WorshipVideo $video, bool $large): bool
     {
-        try {
-            $response = Http::timeout(8)->connectTimeout(4)->get((string) $video->thumb_source);
-        } catch (\Throwable) {
-            return false; // YouTube injoignable : nouvel essai au passage suivant
+        $stored = null;
+        foreach (self::thumbnailCandidates($video) as $url) {
+            try {
+                $response = Http::timeout(8)->connectTimeout(4)->get($url);
+            } catch (\Throwable) {
+                return false; // YouTube injoignable : nouvel essai au passage suivant
+            }
+            $stored = $response->successful() ? ImageOptimizer::storeVideoThumbnail($response->body(), 'cultes', $large) : null;
+            // Image annoncee absente (404) ou illisible : version standard suivante. Autre erreur : on s'arrete la.
+            if ($stored || ! ($response->successful() || in_array($response->status(), [404, 410], true))) {
+                break;
+            }
         }
-        $stored = $response->successful() ? ImageOptimizer::storeVideoThumbnail($response->body(), 'cultes', $large) : null;
         // Image absente ou illisible : pas de nouvel essai a chaque passage, mais le lendemain (voir fetchThumbnails).
         $old = [$video->thumb_large, $video->thumb_small];
         $video->forceFill([
@@ -498,6 +505,24 @@ class WorshipSync
         }
 
         return $stored !== null;
+    }
+
+    /**
+     * L'image annoncee par YouTube, puis les versions standard de la meme video : une image « maxres » annoncee
+     * manque parfois (404, constate le 28/11 sur deux cultes de 2023 et 2024) alors que hqdefault existe toujours.
+     *
+     * @return array<int, string>
+     */
+    private static function thumbnailCandidates(WorshipVideo $video): array
+    {
+        $urls = [(string) $video->thumb_source];
+        if (preg_match('/^[A-Za-z0-9_-]{11}$/', (string) $video->youtube_id)) {
+            foreach (['sddefault', 'hqdefault'] as $name) {
+                $urls[] = "https://i.ytimg.com/vi/{$video->youtube_id}/{$name}.jpg";
+            }
+        }
+
+        return array_values(array_unique(array_filter($urls)));
     }
 
     /** Messages d'erreur : la cle n'y apparait jamais. */

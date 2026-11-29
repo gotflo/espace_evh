@@ -221,6 +221,37 @@ class MesCultesTest extends TestCase
         $this->assertSame(6, WorshipVideo::whereNull('thumb_fetched_at')->count());
     }
 
+    /** 28/11 : l'image « maxres » annoncee par YouTube manquait (404) pour deux anciens cultes ; hqdefault existait. */
+    public function test_a_missing_high_resolution_thumbnail_falls_back_to_the_standard_one(): void
+    {
+        $items = [$this->item('ancien00001', 'CULTE ANCIEN | Pasteur X', '2024-11-03T14:30:00Z'),
+            $this->item('sansimage01', 'CULTE SANS IMAGE | Pasteur X', '2023-11-05T14:30:00Z')];
+        // Ce faux (enregistre avant celui de la chaine) repond pour les images ; la chaine repond pour l'API.
+        $jpeg = $this->jpeg();
+        $asked = [];
+        Http::fake(function (HttpRequest $request) use ($jpeg, &$asked) {
+            if (! str_contains($request->url(), 'i.ytimg.com')) {
+                return null;
+            }
+            $asked[] = (string) preg_replace('#^https://i\.ytimg\.com/vi/#', '', $request->url());
+
+            return str_ends_with($request->url(), 'ancien00001/hqdefault.jpg') ? Http::response($jpeg, 200, ['Content-Type' => 'image/jpeg']) : Http::response('', 404);
+        });
+        $this->channel($items);
+
+        $status = (new WorshipSync)->run(true, 30);
+        $this->assertTrue($status['ok']);
+        $this->assertSame(1, $status['thumbs']);
+        $found = WorshipVideo::where('youtube_id', 'ancien00001')->sole();
+        Storage::disk('public')->assertExists([$found->thumb_large, $found->thumb_small]);
+        $this->assertSame(['ancien00001/maxresdefault.jpg', 'ancien00001/sddefault.jpg', 'ancien00001/hqdefault.jpg'],
+            array_values(array_filter($asked, fn ($u) => str_starts_with($u, 'ancien00001/'))));
+        // Aucune image du tout : essai note, nouvel essai le lendemain seulement.
+        $none = WorshipVideo::where('youtube_id', 'sansimage01')->sole();
+        $this->assertNull($none->thumb_large);
+        $this->assertNotNull($none->thumb_fetched_at);
+    }
+
     public function test_a_scheduled_live_deleted_from_youtube_is_no_longer_checked(): void
     {
         WorshipVideo::create($this->row('prevu000000', ['live_status' => 'upcoming']));
