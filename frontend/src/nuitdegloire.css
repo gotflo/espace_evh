@@ -5,7 +5,17 @@
   margin: 0 0 18px; padding: 16px 16px 14px; border-radius: var(--radius); text-align: center; color: #fff8ec;
   background: radial-gradient(120% 75% at 50% 0%, #5a3220 0%, #29170f 60%, #1c0f09 100%);
   border: 1px solid rgba(242, 207, 99, 0.32); box-shadow: 0 14px 30px rgba(41, 23, 15, 0.26);
+  overflow: hidden; isolation: isolate;
 }
+/* Decor : lueur doree derriere le logo et petites etincelles (fixes ; elles ne s'animent qu'avec le bloc plus bas). */
+.ndg-sparks { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
+.ndg-sparks i { position: absolute; width: 4px; height: 4px; border-radius: 50%; background: #fff1c9; box-shadow: 0 0 6px 2px rgba(242, 207, 99, 0.5); opacity: 0.35; }
+/* Dans les marges et au-dessus du logo : jamais sur un texte ni sur un bouton. */
+.ndg-sparks i:nth-child(1) { top: 13%; left: 7%; }
+.ndg-sparks i:nth-child(2) { top: 27%; left: 4%; width: 3px; height: 3px; }
+.ndg-sparks i:nth-child(3) { top: 36%; right: 2.5%; }
+.ndg-sparks i:nth-child(4) { top: 50%; left: 2%; width: 3px; height: 3px; }
+.ndg-sparks i:nth-child(5) { bottom: 20%; right: 1.6%; width: 3px; height: 3px; }
 .ndg-close {
   position: absolute; top: 6px; right: 6px; width: 38px; height: 38px; display: grid; place-items: center;
   border: 0; border-radius: 999px; background: transparent; color: rgba(255, 248, 236, 0.7); cursor: pointer;
@@ -16,7 +26,11 @@
   margin: 2px 40px 0; font: 700 0.7rem/1.35 var(--font-sans); letter-spacing: 0.12em; text-transform: uppercase; color: #f2cf63;
   overflow-wrap: anywhere;
 }
-.ndg-logo { display: block; width: min(100%, 300px); border-radius: 12px; -webkit-tap-highlight-color: transparent; }
+.ndg-logo { position: relative; isolation: isolate; display: block; width: min(100%, 300px); border-radius: 12px; -webkit-tap-highlight-color: transparent; }
+.ndg-logo::before {
+  content: ''; position: absolute; inset: 8% 6%; z-index: -1; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(closest-side, rgba(242, 207, 99, 0.34), rgba(242, 207, 99, 0) 100%); opacity: 0.6;
+}
 .ndg-logo img { display: block; width: 100%; height: auto; aspect-ratio: 400 / 232; }
 .ndg-title { margin: -2px 0 0; font: 600 1.28rem/1.15 var(--font-serif); color: #fff8ec; text-wrap: balance; }
 .ndg-text { margin: 0; max-width: 34rem; font-size: 0.95rem; line-height: 1.45; color: rgba(255, 248, 236, 0.88); }
@@ -27,7 +41,7 @@
   display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 58px; padding: 7px 6px 6px;
   border-radius: 12px; background: rgba(255, 248, 236, 0.07); border: 1px solid rgba(242, 207, 99, 0.22);
 }
-.ndg-unit b { font: 700 1.45rem/1 var(--font-sans); color: #f2cf63; font-variant-numeric: tabular-nums lining-nums; }
+.ndg-unit b { display: block; font: 700 1.45rem/1 var(--font-sans); color: #f2cf63; font-variant-numeric: tabular-nums lining-nums; }
 .ndg-unit small { margin-top: 3px; font: 600 0.68rem/1 var(--font-sans); letter-spacing: 0.06em; text-transform: uppercase; color: rgba(255, 248, 236, 0.7); }
 .ndg-unit.is-sec b { color: #e6cfa3; }
 
@@ -41,13 +55,15 @@
 .ndg-btn {
   flex: 1 1 0; min-width: 0; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 46px; padding: 0 14px;
   border-radius: 999px; font: 600 0.92rem var(--font-sans); text-decoration: none; white-space: nowrap; border: 1px solid transparent;
-  -webkit-tap-highlight-color: transparent; transition: transform 0.15s, background 0.2s;
+  -webkit-tap-highlight-color: transparent;
 }
 .ndg-btn span { overflow: hidden; text-overflow: ellipsis; }
-.ndg-btn.is-gold { color: #2a1810; background: linear-gradient(135deg, #f2cf63, #d8b23f); }
+.ndg-btn.is-gold { position: relative; overflow: hidden; isolation: isolate; color: #2a1810; background: linear-gradient(135deg, #f2cf63, #d8b23f); }
+.ndg-btn.is-gold::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none; transform: translateX(-130%);
+  background: linear-gradient(105deg, rgba(255, 255, 255, 0) 35%, rgba(255, 255, 255, 0.5) 50%, rgba(255, 255, 255, 0) 65%);
+}
 .ndg-btn.is-ghost { color: #fff8ec; background: rgba(255, 248, 236, 0.06); border-color: rgba(242, 207, 99, 0.45); }
-.ndg-btn:hover { transform: translateY(-1px); }
-.ndg-btn:active { transform: scale(0.98); }
 .ndg-link {
   display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 10px; margin: -4px 0 -4px;
   font: 600 0.84rem var(--font-sans); color: #f2cf63; text-decoration: none; border-radius: 10px;
@@ -73,4 +89,71 @@
 @media (min-width: 700px) {
   .ndg { padding: 20px 24px 16px; }
   .ndg-title { font-size: 1.45rem; }
+}
+
+/*
+ * Animations fines (meme regle que motion.css) : opacite et petits deplacements seulement, calcules par la carte
+ * graphique ; rien pour qui a demande a son appareil de reduire les animations.
+ * - Entree : la carte puis son contenu montent en cascade (une fois par ouverture de l'application).
+ * - En continu, SEULEMENT quand la carte est a l'ecran (.is-live) : lueur du logo qui respire, etincelles qui
+ *   scintillent, reflet qui passe sur le bouton dore toutes les 6 s.
+ * - Compte a rebours : le chiffre qui change remonte doucement.
+ * - « × » : fondu, puis la carte se replie et l'accueil remonte sans saut.
+ */
+@keyframes ndg-in { from { opacity: 0; transform: translateY(12px) scale(0.985); } to { opacity: 1; transform: none; } }
+@keyframes ndg-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes ndg-logo-in { from { opacity: 0; transform: translateY(6px) scale(0.94); } to { opacity: 1; transform: none; } }
+@keyframes ndg-glow { from { opacity: 0.35; transform: scale(0.93); } to { opacity: 0.8; transform: scale(1.06); } }
+@keyframes ndg-twinkle { 0%, 100% { opacity: 0; transform: scale(0.4); } 50% { opacity: 0.95; transform: scale(1); } }
+@keyframes ndg-shine { 0% { transform: translateX(-130%); } 20%, 100% { transform: translateX(130%); } }
+@keyframes ndg-tick { from { opacity: 0.2; transform: translateY(0.3em); } to { opacity: 1; transform: none; } }
+
+@media (prefers-reduced-motion: no-preference) {
+  .ndg.is-entering { animation: ndg-in 0.6s cubic-bezier(0.22, 0.61, 0.36, 1) backwards; }
+  .ndg.is-entering .ndg-eyebrow,
+  .ndg.is-entering .ndg-title,
+  .ndg.is-entering .ndg-count,
+  .ndg.is-entering .ndg-text,
+  .ndg.is-entering .ndg-facts,
+  .ndg.is-entering .ndg-btns,
+  .ndg.is-entering .ndg-link,
+  .ndg.is-entering .ndg-close { animation: ndg-rise 0.5s cubic-bezier(0.22, 0.61, 0.36, 1) backwards; }
+  .ndg.is-entering .ndg-eyebrow { animation-delay: 0.1s; }
+  .ndg.is-entering .ndg-logo { animation: ndg-logo-in 0.75s cubic-bezier(0.22, 0.61, 0.36, 1) 0.16s backwards; }
+  .ndg.is-entering .ndg-title { animation-delay: 0.26s; }
+  .ndg.is-entering .ndg-count, .ndg.is-entering .ndg-text { animation-delay: 0.33s; }
+  .ndg.is-entering .ndg-facts { animation-delay: 0.4s; }
+  .ndg.is-entering .ndg-btns { animation-delay: 0.47s; }
+  .ndg.is-entering .ndg-link, .ndg.is-entering .ndg-close { animation-delay: 0.54s; }
+
+  .ndg-logo::before { animation: ndg-glow 4.8s ease-in-out infinite alternate; }
+  .ndg-sparks i { opacity: 0; animation: ndg-twinkle 3.6s ease-in-out infinite; }
+  .ndg-sparks i:nth-child(2) { animation-delay: 0.8s; animation-duration: 4.2s; }
+  .ndg-sparks i:nth-child(3) { animation-delay: 1.6s; }
+  .ndg-sparks i:nth-child(4) { animation-delay: 2.3s; animation-duration: 4.6s; }
+  .ndg-sparks i:nth-child(5) { animation-delay: 3s; animation-duration: 3.9s; }
+  .ndg-btn.is-gold::after { animation: ndg-shine 6s cubic-bezier(0.4, 0, 0.2, 1) 1.4s infinite; }
+  /* Carte hors de l'ecran : tout ce qui tourne en continu s'arrete. */
+  .ndg:not(.is-live) .ndg-logo::before,
+  .ndg:not(.is-live) .ndg-sparks i,
+  .ndg:not(.is-live) .ndg-btn.is-gold::after { animation-play-state: paused; }
+
+  .ndg-unit b { animation: ndg-tick 0.42s cubic-bezier(0.22, 0.61, 0.36, 1); }
+
+  /* Boutons : leger soulevement au survol, enfoncement au toucher. */
+  .ndg-btn { transition: transform 0.15s, background 0.2s, border-color 0.2s; }
+  .ndg-btn:hover { transform: translateY(-1px); }
+  .ndg-btn:active { transform: scale(0.98); }
+
+  @media (hover: hover) {
+    .ndg-logo { transition: transform 0.5s cubic-bezier(0.22, 0.61, 0.36, 1); }
+    .ndg-logo:hover { transform: translateY(-2px) scale(1.015); }
+  }
+
+  .ndg.is-leaving {
+    opacity: 0; transform: scale(0.97); height: 0 !important; padding-top: 0; padding-bottom: 0; margin-bottom: 0; border-width: 0;
+    pointer-events: none;
+    transition: opacity 0.22s ease, transform 0.22s ease, height 0.3s cubic-bezier(0.4, 0, 0.2, 1) 0.14s,
+      padding 0.3s cubic-bezier(0.4, 0, 0.2, 1) 0.14s, margin 0.3s cubic-bezier(0.4, 0, 0.2, 1) 0.14s, border-width 0.3s ease 0.14s;
+  }
 }

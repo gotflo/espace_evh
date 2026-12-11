@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Icon } from './Icon'
 import logo from '../assets/nuit-de-gloire-logo.webp'
 import '../nuitdegloire.css'
@@ -10,6 +10,8 @@ import '../nuitdegloire.css'
  * Leger : un logo de 29 Ko (dans le build, demande seulement quand la carte s'affiche), pas d'appel au serveur, et
  * le compte a rebours ne tourne que lorsque la page est visible.
  * « × » : masquee jusqu'au jour meme (elle revient une fois le 31 decembre), puis pour de bon (jamais insistante).
+ * Animations fines (nuitdegloire.css) : entree en cascade, lueur du logo, etincelles, reflet du bouton, chiffres qui
+ * remontent, fermeture en fondu ; opacite et petits deplacements seulement, rien pour qui reduit les animations.
  */
 const SITE = 'https://nuitdegloire.vasesdhonneurchicoutimi.org'
 /** Heure de Chicoutimi (heure normale de l'Est, UTC-5), comme sur le site de la soiree. */
@@ -28,10 +30,29 @@ function closedFor(now: number): boolean {
 
 const external = { target: '_blank', rel: 'noopener noreferrer' } as const
 
+/** Entree en cascade une seule fois par ouverture de l'application (pas a chaque retour sur l'accueil). */
+let entered = false
+const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
+
 export function NuitDeGloire() {
   const [now, setNow] = useState(() => Date.now())
   const [closed, setClosed] = useState(() => closedFor(Date.now()))
   const refresh = useCallback(() => setNow(Date.now()), [])
+  const ref = useRef<HTMLElement>(null)
+  const [entering] = useState(() => !entered)
+  // Animations continues (lueur du logo, etincelles, reflet du bouton) : seulement quand la carte est a l'ecran.
+  const [live, setLive] = useState(() => typeof IntersectionObserver === 'undefined')
+  const [leaving, setLeaving] = useState(false)
+  const shown = now < END && !closed
+
+  useEffect(() => { entered = true }, [])
+  useEffect(() => {
+    const el = ref.current
+    if (!shown || !el || typeof IntersectionObserver === 'undefined') return
+    const io = new IntersectionObserver(([e]) => setLive(e.isIntersecting))
+    io.observe(el)
+    return () => io.disconnect()
+  }, [shown])
 
   // Retour sur l'application (mise en veille, autre onglet) : phase et « masquée jusqu'au 31 » recalculées.
   useEffect(() => {
@@ -46,16 +67,25 @@ export function NuitDeGloire() {
     return () => window.clearTimeout(t)
   }, [now, refresh])
 
-  if (now >= END || closed) return null
+  if (!shown) return null
   const tonight = now >= START
   const close = () => {
     try { localStorage.setItem(STORAGE_KEY, Date.now() < DAY_OF ? 'later' : 'done') } catch { /* stockage indisponible : masquee pour cette visite */ }
-    setClosed(true)
+    const el = ref.current
+    if (!el || reducedMotion()) { setClosed(true); return }
+    // Fondu puis repli en douceur : le reste de l'accueil remonte sans saut.
+    el.style.height = `${el.offsetHeight}px`
+    void el.offsetHeight
+    setLeaving(true)
+    window.setTimeout(() => setClosed(true), 460)
   }
+  const classes = ['ndg', entering && 'is-entering', live && 'is-live', leaving && 'is-leaving'].filter(Boolean).join(' ')
 
   return (
-    <section className="ndg" aria-labelledby="ndg-title">
-      <button type="button" className="ndg-close" onClick={close} aria-label="Masquer la Nuit de Gloire">
+    <section ref={ref} className={classes} aria-labelledby="ndg-title">
+      {/* Quelques etincelles qui scintillent lentement (decor). */}
+      <span className="ndg-sparks" aria-hidden="true"><i /><i /><i /><i /><i /></span>
+      <button type="button" className="ndg-close" onClick={close} aria-label="Masquer la Nuit de Gloire" disabled={leaving}>
         <Icon name="close" size={18} />
       </button>
       <p className="ndg-eyebrow">L'Église Vases d'Honneur Chicoutimi t'invite</p>
@@ -130,7 +160,8 @@ function Countdown({ to, onDone }: { to: number; onDone: () => void }) {
   return (
     <p className="ndg-count" role="timer" aria-label={label}>
       {units.map(([n, unit, cls]) => (
-        <span key={unit} className={`ndg-unit${cls ? ` ${cls}` : ''}`} aria-hidden="true"><b>{n}</b><small>{unit}</small></span>
+        // Cle = valeur : le chiffre qui change remonte en douceur (seul lui, les autres ne bougent pas).
+        <span key={unit} className={`ndg-unit${cls ? ` ${cls}` : ''}`} aria-hidden="true"><b key={n}>{n}</b><small>{unit}</small></span>
       ))}
     </p>
   )
