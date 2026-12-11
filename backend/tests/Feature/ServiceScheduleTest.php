@@ -11,6 +11,7 @@ use App\Models\UserNotification;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
@@ -58,14 +59,43 @@ class ServiceScheduleTest extends TestCase
         $res = $this->getJson('/api/calendar?from='.$wednesday.'&to='.$this->sunday->toDateString())->assertOk();
         $titles = collect($res->json('events'))->map(fn ($e) => substr($e['starts_at'], 11, 5).' '.$e['title'])->all();
 
-        $this->assertContains("19:30 Mercredi de l'intercession", $titles);
-        // Mercredi : sans heure de fin.
-        $this->assertNull(collect($res->json('events'))->firstWhere('title', "Mercredi de l'intercession")['ends_at']);
+        $this->assertContains("18:45 Mercredi de l'intercession", $titles);
+        // Mercredi : de 18 h 45 a 20 h 30.
+        $this->assertSame('20:30', substr(collect($res->json('events'))->firstWhere('title', "Mercredi de l'intercession")['ends_at'], 11, 5));
         $this->assertContains("08:45 Temps de prière & d'intercession", $titles);
         $this->assertContains('09:30 Culte de contemplation et de célébration', $titles);
         $this->assertContains('12:30 Healing Time', $titles);
         $this->assertContains('13:00 Bloom Light · Coin cocktail fraternel', $titles);
         $this->assertTrue(collect($res->json('events'))->every(fn ($e) => $e['remind_all'] === true));
+    }
+
+    public function test_the_wednesday_time_migration_never_overwrites_a_time_changed_by_a_pastor(): void
+    {
+        $migration = require database_path('migrations/2026_12_11_100001_update_wednesday_service_time.php');
+        $wednesday = Event::where('title', "Mercredi de l'intercession")->firstOrFail();
+        $day = $wednesday->starts_at->toDateString();
+        $times = function () use ($wednesday) {
+            $e = DB::table('events')->where('id', $wednesday->id)->first(['starts_at', 'ends_at']);
+
+            return [substr((string) $e->starts_at, 11, 5), $e->ends_at ? substr((string) $e->ends_at, 11, 5) : null];
+        };
+        $set = fn (string $start, ?string $end) => DB::table('events')->where('id', $wednesday->id)
+            ->update(['starts_at' => "$day $start:00", 'ends_at' => $end ? "$day $end:00" : null]);
+
+        // Retour arriere : 19 h 30 sans fin, puis de nouveau 18 h 45 a 20 h 30 ; le jour ne change pas.
+        $migration->down();
+        $this->assertSame(['19:30', null], $times());
+        $migration->up();
+        $this->assertSame(['18:45', '20:30'], $times());
+        $this->assertSame($day, substr((string) DB::table('events')->where('id', $wednesday->id)->value('starts_at'), 0, 10));
+
+        // Un horaire choisi par un pasteur reste tel quel, dans les deux sens.
+        $set('19:00', null);
+        $migration->up();
+        $this->assertSame(['19:00', null], $times());
+        $set('18:45', '21:00');
+        $migration->down();
+        $this->assertSame(['18:45', '21:00'], $times());
     }
 
     public function test_the_evening_before_everyone_gets_one_program_summary_once(): void

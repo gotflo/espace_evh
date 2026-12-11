@@ -94,12 +94,14 @@ class MonthlyGrowthTest extends TestCase
 
     // ---------------------------------------------------------------- 1. Horaires des cultes
 
-    public function test_sunday_starts_at_8_45_and_wednesday_has_no_end_time(): void
+    public function test_sunday_starts_at_8_45_and_wednesday_runs_from_18_45_to_20_30(): void
     {
         $sunday = Event::where('title', "Temps de prière & d'intercession")->firstOrFail();
         $this->assertSame('08:45', $sunday->starts_at->format('H:i'));
         $this->assertSame('09:30', $sunday->ends_at->format('H:i'));
-        $this->assertNull(Event::where('title', "Mercredi de l'intercession")->firstOrFail()->ends_at);
+        $wednesday = Event::where('title', "Mercredi de l'intercession")->firstOrFail();
+        $this->assertSame(['18:45', '20:30'], [$wednesday->starts_at->format('H:i'), $wednesday->ends_at->format('H:i')]);
+        $this->assertSame(3, $wednesday->starts_at->dayOfWeekIso);
     }
 
     public function test_the_pastor_edits_the_service_schedule_and_members_cannot(): void
@@ -112,7 +114,7 @@ class MonthlyGrowthTest extends TestCase
         $this->assertCount(6, $services);
         $this->assertSame([3, 6, 7, 7, 7, 7], $services->pluck('day')->all()); // mercredi, samedi, dimanche
         $wednesday = $services->firstWhere('day', 3);
-        $this->assertNull($wednesday['end']);
+        $this->assertSame(['18:45', '20:30'], [$wednesday['start'], $wednesday['end']]);
 
         // Mercredi deplace au jeudi 19 h 00, sans fin ; l'eglise est prevenue.
         $event = Event::find($wednesday['id']);
