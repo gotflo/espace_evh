@@ -333,6 +333,8 @@ export interface MyExercise {
   title: string
   content: string
   type: string
+  /** Nom du type (Réflexion, Prière, Action à poser...) ; absent sur un serveur plus ancien. */
+  type_label?: string | null
   /** Envoye a lui seul (ou a quelques membres choisis) par un responsable : « Pour vous ». */
   is_personal?: boolean
   video: ExerciseVideo | null

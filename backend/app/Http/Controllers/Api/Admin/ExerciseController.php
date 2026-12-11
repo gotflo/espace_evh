@@ -35,6 +35,8 @@ class ExerciseController extends Controller
         'quiz' => 'Quiz',
         'reflexion' => 'Réflexion',
         'lecture' => 'Lecture',
+        'priere' => 'Prière',
+        'action' => 'Action à poser',
     ];
 
     /**

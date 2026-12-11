@@ -16,6 +16,7 @@ import { DashRequests } from '../components/DashRequests'
 import { MonthJourney } from '../components/MonthJourney'
 import { LatestCulte } from '../components/LatestCulte'
 import { WhatsNew } from '../components/WhatsNew'
+import { NuitDeGloire } from '../components/NuitDeGloire'
 import { EmailInvite } from '../components/EmailInvite'
 import { GemReportReminder, LeaderReportReminder } from '../components/LeaderReportReminder'
 import { FissSummary } from '../components/FissSummary'
@@ -122,6 +123,8 @@ export default function Dashboard() {
       {/* Demandes a valider : tout en haut, pour sauter aux yeux. */}
       <ValidationsReminder />
       <WelcomeBack />
+      {/* Nuit de Gloire du 31 decembre : mise en avant pour tous jusqu'a la fin de la soiree, puis plus rien. */}
+      <NuitDeGloire />
       {moduleOn('verse') && <VerseBanner />}
       <EmailInvite />
       <MonthJourney />

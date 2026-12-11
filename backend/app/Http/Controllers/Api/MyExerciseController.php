@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Http\Controllers\Api\Admin\ExerciseController;
 use App\Http\Controllers\Controller;
 use App\Models\Exercise;
 use App\Models\ExerciseResponse;
@@ -107,6 +108,8 @@ class MyExerciseController extends Controller
             'title' => $e->title,
             'content' => $e->content,
             'type' => $e->type,
+            // Nom du type (Prière, Action à poser...) sur l'exercice ecrit, au lieu d'un « Lecture » pour tous.
+            'type_label' => ExerciseController::TYPES[$e->type] ?? null,
             // Envoye a lui seul (ou a quelques membres choisis) par un responsable : « Pour vous ».
             'is_personal' => $e->isPersonal(),
             'video' => $e->videoPayload(),

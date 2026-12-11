@@ -18,6 +18,7 @@ const VALIDATORS = ['fiss.review', 'tribes.transfer', 'members.approve', 'depart
 export const PLATFORM = 'platform.manager'
 
 export const APP_VERSIONS: AppVersion[] = [
+  { version: '2.14', items: [{ text: 'Exercices : nouveaux types « Prière » et « Action à poser ».', perms: ['exercises.create'] }] },
   { version: '2.13', items: ['Mes cultes : les cultes du dimanche en vidéo, avec vos notes personnelles.',
     'Formation : indiquez les écoles de formation que vous suivez.',
     { text: 'Écoles de formation : les membres inscrits par école.', perms: ['formations.view'] },

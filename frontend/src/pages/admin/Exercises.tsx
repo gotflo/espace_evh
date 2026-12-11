@@ -21,6 +21,8 @@ const WRITTEN_TYPES = [
   { key: 'verset', label: 'Verset à méditer' },
   { key: 'lecture', label: 'Lecture' },
   { key: 'quiz', label: 'Quiz' },
+  { key: 'priere', label: 'Prière' },
+  { key: 'action', label: 'Action à poser' },
 ]
 
 interface Preview { video_id: string; thumbnail: string; title: string | null; author: string | null; embeddable: boolean }
